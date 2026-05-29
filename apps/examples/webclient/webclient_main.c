@@ -400,26 +400,50 @@ int webclient_main(int argc, char *argv[])
 
 	status = pthread_attr_init(&attr);
 	if (status != 0) {
-		printf("fail to start webclient\n");
+		printf("pthread_attr_init failed, status=%d\n", status);
 		g_running = 0;
 		return -1;
 	}
 
 	sparam.sched_priority = WEBCLIENT_SCHED_PRI;
 	status = pthread_attr_setschedparam(&attr, &sparam);
+	if (status != 0) {
+		printf("pthread_attr_setschedparam failed, status=%d\n", status);
+		pthread_attr_destroy(&attr);
+		g_running = 0;
+		return -1;
+	}
+
 	status = pthread_attr_setschedpolicy(&attr, WEBCLIENT_SCHED_POLICY);
+	if (status != 0) {
+		printf("pthread_attr_setschedpolicy failed, status=%d\n", status);
+		pthread_attr_destroy(&attr);
+		g_running = 0;
+		return -1;
+	}
+
 	status = pthread_attr_setstacksize(&attr, WEBCLIENT_STACK_SIZE);
+	if (status != 0) {
+		printf("pthread_attr_setstacksize failed, status=%d\n", status);
+		pthread_attr_destroy(&attr);
+		g_running = 0;
+		return -1;
+	}
 
 	input = (struct webclient_input *)malloc(sizeof(struct webclient_input));
 	if (!input) {
 		printf(" malloc fail\n");
-		return 0;
+		pthread_attr_destroy(&attr);
+		g_running = 0;
+		return -1;
 	}
 	input->argv = (char **)malloc(sizeof(char *) * argc);
 	if (!input->argv) {
 		free(input);
 		printf(" malloc argv fail\n");
-		return 0;
+		pthread_attr_destroy(&attr);
+		g_running = 0;
+		return -1;
 	}
 
 	input->argc = argc;
@@ -428,22 +452,30 @@ int webclient_main(int argc, char *argv[])
 		input->argv[i] = (char *)malloc(sizeof(char) * (strlen(argv[i]) + 1));
 		if (!input->argv[i]) {
 			WEBCLIENT_FREE_INPUT(input, i);
+			pthread_attr_destroy(&attr);
+			g_running = 0;
 			return -1;
 		}
 		strncpy(input->argv[i], argv[i], strlen(argv[i]) + 1);
 	}
 
 	status = pthread_create(&tid, &attr, webclient_cb, input);
-	if (status < 0) {
-		printf("fail to start webclient\n");
+	if (status != 0) {
+		printf("pthread_create failed, status=%d\n", status);
 		WEBCLIENT_FREE_INPUT(input, argc);
-
+		pthread_attr_destroy(&attr);
 		g_running = 0;
 		return -1;
 	}
 	pthread_setname_np(tid, "webclient");
 
-	pthread_join(tid, NULL);
+	status = pthread_join(tid, NULL);
+	pthread_attr_destroy(&attr);
+	if (status != 0) {
+		printf("pthread_join failed, status=%d\n", status);
+		g_running = 0;
+		return -1;
+	}
 
 	g_running = 0;
 	return 0;
