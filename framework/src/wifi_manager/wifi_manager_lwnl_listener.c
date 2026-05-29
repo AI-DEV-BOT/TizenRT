@@ -169,20 +169,25 @@ int lwnl_fetch_event(int fd, void *buf, int buflen)
 	char type_buf[LWNL_CB_HEADER_LEN] = {0, };
 	handler_msg *hmsg = (handler_msg *)buf;
 
-	/* lwnl guarantees that type_buf will read LWNL_CB_HEADER_LEN if it succeeds
-	 * So it doesn't need to consider partial read
+	/* lwnl should provide a complete header on success, but keep the
+	 * listener from parsing short reads as a valid event.
 	 */
 	int nbytes = read(fd, (char *)type_buf, LWNL_CB_HEADER_LEN);
 	if (nbytes < 0) {
 		NET_LOGE(TAG, "Failed to receive (nbytes=%d)\n", nbytes);
 		return -1;
+	} else if (nbytes < LWNL_CB_HEADER_LEN) {
+		NET_LOGE(TAG, "Invalid data received (nbytes=%d)\n", nbytes);
+		return -2;
 	}
 
 	memcpy(&status, type_buf, sizeof(lwnl_cb_status));
 	memcpy(&len, type_buf + sizeof(lwnl_cb_status), sizeof(uint32_t));
 
 	NET_LOGV(TAG, "receive state(%d) length(%d)\n", status.evt, len);
-	(void)_lwnl_generate_msg(fd, status, len);
+	if (_lwnl_generate_msg(fd, status, len) < 0) {
+		return -1;
+	}
 
 	hmsg->msg = &g_msg;
 	hmsg->signal = NULL;
