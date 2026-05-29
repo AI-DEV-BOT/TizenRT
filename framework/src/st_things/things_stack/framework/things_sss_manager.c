@@ -116,12 +116,20 @@ int OCGetOwnCertFromHw(const void* keyContext, uint8_t** certChain, size_t* cert
 
 	/* If input buffer's address is same with previous allocated memory,
        it will return the success value and iotivity stack use previous memory. */
+	*certChainLen = devicecert.len + subca.len + cacert.len;
 	if (*certChain && *certChain == g_certChain) {
 		return 0;
 	}
 
-	*certChainLen = devicecert.len + subca.len + cacert.len;
+	if (*certChainLen == 0) {
+		return -1;
+	}
+
 	*certChain = (uint8_t *)things_malloc(*certChainLen);
+	if (*certChain == NULL) {
+		*certChainLen = 0;
+		return -1;
+	}
 
 	memcpy(*certChain, devicecert.data, devicecert.len);
 	memcpy(*certChain + devicecert.len, subca.data, subca.len);
@@ -175,37 +183,38 @@ static int things_set_cert_chains(void)
 {
 	int ret = -1;
 	uint8_t *buf = NULL;
-	uint32_t buflen = SECURITY_MAX_BUF_SIZE;
-	security_handle hnd;
+	uint32_t buflen = 0;
+	security_handle hnd = NULL;
+	security_data sdata1 = {NULL, 0};
 
-		if (security_init(&hnd) != SECURITY_OK) {
+	if (security_init(&hnd) != SECURITY_OK) {
 		THINGS_LOG_V(TAG, "security_init fail");
 		return ret;
-	};
-	buf = (uint8_t *)things_malloc(buflen);
-	if (buf == NULL) {
-		THINGS_LOG_E(TAG, "things_set_cert_chains() : Memory is full");
-		return -1;
 	}
 
-	security_data sdata1 = {buf, buflen};
 	if ((ret = auth_get_certificate(hnd, FACTORYKEY_ARTIK_CERTIFICATE, &sdata1)) != SECURITY_OK) {
 		THINGS_LOG_E(TAG, "things_set_cert_chains() : auth_get_certificate fail %d", ret);
-		things_free(buf);
 
 		if (security_deinit(hnd) != SECURITY_OK) {
 			THINGS_LOG_V(TAG, "security_deinit fail");
 		}
 
-		return ret;
+		goto exit;
 	}
+
 	buflen = sdata1.length;
 	if (security_deinit(hnd) != SECURITY_OK) {
 		THINGS_LOG_V(TAG, "security_deinit fail");
 	}
+	if (sdata1.data == NULL || buflen < 3) {
+		THINGS_LOG_E(TAG, "things_set_cert_chains() : invalid certificate data");
+		ret = -1;
+		goto exit;
+	}
 
 	int cnt = 0;
 	int i = 0;
+	buf = (uint8_t *)sdata1.data;
 	uint8_t *ptr = buf;
 	// Artik Certificate Order : rootCA -> subCA -> deviceCA
 	for (i = 0; i < buflen - 2; i++) {
@@ -218,8 +227,8 @@ static int things_set_cert_chains(void)
 				cacert.data = (uint8_t *)things_malloc(cacert.len);
 				if (cacert.data == NULL) {
 					THINGS_LOG_E(TAG, "Memory is full");
-					things_free(buf);
-					return -1;
+					ret = -1;
+					goto exit;
 				}
 				cacert.encoding = OIC_ENCODING_DER;
 				memcpy(cacert.data, ptr, cacert.len);
@@ -232,9 +241,11 @@ static int things_set_cert_chains(void)
 				subca.data = (uint8_t *)things_malloc(subca.len);
 				if (subca.data == NULL) {
 					THINGS_LOG_E(TAG, "Memory is full");
-					things_free(buf);
 					things_free(cacert.data);
-					return -2;
+					cacert.data = NULL;
+					cacert.len = 0;
+					ret = -2;
+					goto exit;
 				}
 				subca.encoding = OIC_ENCODING_DER;
 				memcpy(subca.data, ptr, subca.len);
@@ -248,16 +259,22 @@ static int things_set_cert_chains(void)
 	devicecert.data = (uint8_t *)things_malloc(devicecert.len);
 	if (devicecert.data == NULL) {
 		THINGS_LOG_E(TAG, "Memory is full");
-		things_free(buf);
 		things_free(cacert.data);
 		things_free(subca.data);
-		return -3;
+		cacert.data = NULL;
+		cacert.len = 0;
+		subca.data = NULL;
+		subca.len = 0;
+		ret = -3;
+		goto exit;
 	}
 	devicecert.encoding = OIC_ENCODING_DER;
 	memcpy(devicecert.data, ptr, devicecert.len);
 
-	things_free(buf);
-	return 0;
+	ret = 0;
+exit:
+	(void)security_free_data(&sdata1);
+	return ret;
 }
 
 OCStackResult things_sss_key_handler_init(void)
