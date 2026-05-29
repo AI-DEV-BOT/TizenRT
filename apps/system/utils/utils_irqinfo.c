@@ -50,9 +50,19 @@ int utils_irqinfo(int argc, char **args)
 	}
 #endif
 
-	asprintf(&filepath, "%s/%s", PROCFS_MOUNT_POINT, "irqs");
+	ret = asprintf(&filepath, "%s/%s", PROCFS_MOUNT_POINT, "irqs");
+	if (ret < 0) {
+		printf("Failed to allocate proc filepath\n");
+#if !defined(CONFIG_FS_AUTOMOUNT_PROCFS)
+		if (!is_mounted) {
+			/* Detach mounted Procfs */
+			(void)umount(PROCFS_MOUNT_POINT);
+		}
+#endif
+		return ERROR;
+	}
+
 	ret = utils_readfile(filepath, buf, IRQ_BUFLEN, NULL, NULL);
-	free(filepath);
 
 #if !defined(CONFIG_FS_AUTOMOUNT_PROCFS)
 	if (!is_mounted) {
@@ -63,8 +73,10 @@ int utils_irqinfo(int argc, char **args)
 
 	if (ret < 0) {
 		printf("Failed to read %s\n", filepath);
+		free(filepath);
 		return ERROR;
 	}
+	free(filepath);
 	printf("\n");
 
 	return OK;

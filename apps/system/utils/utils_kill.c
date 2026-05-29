@@ -275,7 +275,12 @@ static int killall_read_proc(FAR struct dirent *entryp, FAR void *arg)
 	char buf[KILLALL_BUFLEN];
 	int ret = OK;
 
-	asprintf(&filepath, "%s/%s/%s", PROCFS_MOUNT_POINT, entryp->d_name, "stat");
+	ret = asprintf(&filepath, "%s/%s/%s", PROCFS_MOUNT_POINT, entryp->d_name, "stat");
+	if (ret < 0) {
+		printf("Failed to allocate proc filepath\n");
+		return ERROR;
+	}
+
 	ret = utils_readfile(filepath, buf, KILLALL_BUFLEN, killall_send_signal, arg);
 	if (ret < 0) {
 		printf("Failed to read %s\n", filepath);

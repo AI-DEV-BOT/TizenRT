@@ -210,13 +210,19 @@ static int cpuload_read_proc(FAR struct dirent *entryp, FAR void *arg)
 	char *filepath;
 	char buf[CPULOAD_BUFLEN];
 
-	asprintf(&filepath, "%s/%s/%s", PROCFS_MOUNT_POINT, entryp->d_name, "stat");
-	ret = utils_readfile(filepath, buf, CPULOAD_BUFLEN, cpuload_print_pid_value, NULL);
-	free(filepath);
+	ret = asprintf(&filepath, "%s/%s/%s", PROCFS_MOUNT_POINT, entryp->d_name, "stat");
 	if (ret < 0) {
-		printf("Failed to read %s\n", filepath);
+		printf("Failed to allocate proc filepath\n");
 		return ERROR;
 	}
+
+	ret = utils_readfile(filepath, buf, CPULOAD_BUFLEN, cpuload_print_pid_value, NULL);
+	if (ret < 0) {
+		printf("Failed to read %s\n", filepath);
+		free(filepath);
+		return ERROR;
+	}
+	free(filepath);
 	return OK;
 }
 
