@@ -256,7 +256,7 @@ int lexer_next(lexer_t *);
 void lexer_rewind(lexer_t *);
 
 void aql_clear(aql_adt_t *adt);
-void aql_add_relation(aql_adt_t *adt, char *rel);
+aql_status_t aql_add_relation(aql_adt_t *adt, char *rel);
 aql_status_t aql_parse(aql_adt_t *adt, char *query_string);
 db_result_t aql_add_attribute(aql_adt_t *adt, char *name, domain_t domain, unsigned element_size, int processed_only);
 db_result_t aql_add_value(aql_adt_t *adt, domain_t domain, void *value);

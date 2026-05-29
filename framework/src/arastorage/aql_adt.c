@@ -88,13 +88,23 @@ void aql_clear(aql_adt_t *adt)
 	memset(adt->aggregators, 0, sizeof(adt->aggregators));
 }
 
-void aql_add_relation(aql_adt_t *adt, char *rel)
+aql_status_t aql_add_relation(aql_adt_t *adt, char *rel)
 {
-	if (adt->relation_count < AQL_RELATION_LIMIT - 1) {
-		int len;
-		len = strlen(rel) + 1;
-		snprintf(adt->relations[adt->relation_count++], len, "%s\0", rel);
+	size_t rel_len;
+
+	if (rel == NULL || adt->relation_count >= AQL_RELATION_LIMIT) {
+		return SYNTAX_ERROR;
 	}
+
+	rel_len = strlen(rel);
+	if (rel_len > RELATION_NAME_LENGTH) {
+		return SYNTAX_ERROR;
+	}
+
+	snprintf(adt->relations[adt->relation_count], sizeof(adt->relations[adt->relation_count]), "%s", rel);
+	adt->relation_count++;
+
+	return STATUS_OK;
 }
 
 db_result_t aql_add_attribute(aql_adt_t *adt, char *name, domain_t domain, unsigned element_size, int processed_only)

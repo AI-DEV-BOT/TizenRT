@@ -119,6 +119,13 @@ static const char *error_function;
 			RETURN(SYNTAX_ERROR);               \
 		}                                       \
 	} while (0)
+#define ADD_RELATION(adt, rel)                  \
+	do {                                        \
+		aql_status_t relation_status = AQL_ADD_RELATION(adt, rel); \
+		if (AQL_ERROR(relation_status)) {       \
+			RETURN(SYNTAX_ERROR);               \
+		}                                       \
+	} while (0)
 
 /****************************************************************************
 * Private Functions
@@ -237,7 +244,7 @@ PARSER(relations)
 	/* Parse comma-separated identifiers for relations. */
 	CONSUME(IDENTIFIER);
 
-	AQL_ADD_RELATION(adt, VALUE);
+	ADD_RELATION(adt, VALUE);
 	NEXT;
 	if (TOKEN == COMMA) {
 		if (!PARSE(relations)) {
@@ -594,7 +601,7 @@ PARSER(remove_attribute)
 	AQL_SET_TYPE(adt, AQL_TYPE_REMOVE_ATTRIBUTE);
 
 	CONSUME(IDENTIFIER);
-	AQL_ADD_RELATION(adt, VALUE);
+	ADD_RELATION(adt, VALUE);
 
 	CONSUME(DOT);
 	CONSUME(IDENTIFIER);
@@ -613,10 +620,10 @@ PARSER(remove_from)
 
 	/* Use a temporary persistent relation to assign the query result to. */
 	AQL_SET_FLAG(adt, AQL_FLAG_ASSIGN);
-	AQL_ADD_RELATION(adt, REMOVE_RELATION);
+	ADD_RELATION(adt, REMOVE_RELATION);
 
 	CONSUME(IDENTIFIER);
-	AQL_ADD_RELATION(adt, VALUE);
+	ADD_RELATION(adt, VALUE);
 
 	CONSUME(WHERE);
 
@@ -642,7 +649,7 @@ PARSER(remove_index)
 	AQL_SET_TYPE(adt, AQL_TYPE_REMOVE_INDEX);
 
 	CONSUME(IDENTIFIER);
-	AQL_ADD_RELATION(adt, VALUE);
+	ADD_RELATION(adt, VALUE);
 
 	CONSUME(DOT);
 	CONSUME(IDENTIFIER);
@@ -659,7 +666,7 @@ PARSER(remove_relation)
 
 	CONSUME(IDENTIFIER);
 	DB_LOG_V("remove relation: %s\n", VALUE);
-	AQL_ADD_RELATION(adt, VALUE);
+	ADD_RELATION(adt, VALUE);
 
 	RETURN(STATUS_OK);
 }
@@ -715,7 +722,7 @@ PARSER(create_index)
 	AQL_SET_TYPE(adt, AQL_TYPE_CREATE_INDEX);
 
 	CONSUME(IDENTIFIER);
-	AQL_ADD_RELATION(adt, VALUE);
+	ADD_RELATION(adt, VALUE);
 
 	CONSUME(DOT);
 	CONSUME(IDENTIFIER);
@@ -753,7 +760,7 @@ PARSER(create_relation)
 	CONSUME(IDENTIFIER);
 
 	AQL_SET_TYPE(adt, AQL_TYPE_CREATE_RELATION);
-	AQL_ADD_RELATION(adt, VALUE);
+	ADD_RELATION(adt, VALUE);
 
 	RETURN(STATUS_OK);
 }
@@ -814,7 +821,7 @@ PARSER(create_attributes)
 	CONSUME(IN);
 	CONSUME(IDENTIFIER);
 
-	AQL_ADD_RELATION(adt, VALUE);
+	ADD_RELATION(adt, VALUE);
 
 	RETURN(STATUS_OK);
 }
@@ -874,7 +881,10 @@ aql_status_t aql_parse(aql_adt_t *adt, char *input_string)
 		switch (token) {
 		case IDENTIFIER:
 			DB_LOG_V("Assign the result to relation %s\n", *lex.value);
-			AQL_ADD_RELATION(adt, *lex.value);
+			if (AQL_ERROR(AQL_ADD_RELATION(adt, *lex.value))) {
+				result = SYNTAX_ERROR;
+				break;
+			}
 			AQL_SET_FLAG(adt, AQL_FLAG_ASSIGN);
 			if (AQL_ERROR(lexer_next(&lex))) {
 				result = SYNTAX_ERROR;
