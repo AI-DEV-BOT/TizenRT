@@ -20,6 +20,7 @@
  * Included Files
  ****************************************************************************/
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 #include <fcntl.h>
@@ -43,11 +44,18 @@ db_storage_id_t storage_open(const char *filename, int oflag)
 {
 	db_storage_id_t fd;
 	char *rel_path;
-	rel_path = (char *)malloc(sizeof(char) * (strlen(CONFIG_MOUNT_POINT) + strlen(filename) + 1));
+	size_t rel_path_len;
+
+	if (filename == NULL) {
+		return INVALID_STORAGE_ID;
+	}
+
+	rel_path_len = strlen(CONFIG_MOUNT_POINT) + strlen(filename) + 1;
+	rel_path = (char *)malloc(sizeof(char) * rel_path_len);
 	if (rel_path == NULL) {
 		return INVALID_STORAGE_ID;
 	}
-	snprintf(rel_path, DB_MAX_FILENAME_LENGTH, "%s%s\0", CONFIG_MOUNT_POINT, filename);
+	snprintf(rel_path, rel_path_len, "%s%s", CONFIG_MOUNT_POINT, filename);
 	fd = open(rel_path, oflag);
 	free(rel_path);
 	return fd;
@@ -64,11 +72,18 @@ db_result_t storage_remove(const char *filename)
 {
 	char *rel_path;
 	int res = DB_STORAGE_ERROR;
-	rel_path = (char *)malloc(sizeof(char) * (strlen(CONFIG_MOUNT_POINT) + strlen(filename) + 1));
+	size_t rel_path_len;
+
+	if (filename == NULL) {
+		return DB_STORAGE_ERROR;
+	}
+
+	rel_path_len = strlen(CONFIG_MOUNT_POINT) + strlen(filename) + 1;
+	rel_path = (char *)malloc(sizeof(char) * rel_path_len);
 	if (rel_path == NULL) {
 		return DB_STORAGE_ERROR;
 	}
-	snprintf(rel_path, DB_MAX_FILENAME_LENGTH, "%s%s\0", CONFIG_MOUNT_POINT, filename);
+	snprintf(rel_path, rel_path_len, "%s%s", CONFIG_MOUNT_POINT, filename);
 	if (unlink(rel_path) == OK) {
 		res = DB_OK;
 	}
@@ -82,19 +97,28 @@ db_result_t storage_rename(const char *old_name, const char *new_name)
 	char *old_path;
 	char *new_path;
 	int res = DB_STORAGE_ERROR;
-	old_path = (char *)malloc(sizeof(char) * (strlen(CONFIG_MOUNT_POINT) + strlen(old_name) + 1));
+	size_t old_path_len;
+	size_t new_path_len;
+
+	if (old_name == NULL || new_name == NULL) {
+		return DB_STORAGE_ERROR;
+	}
+
+	old_path_len = strlen(CONFIG_MOUNT_POINT) + strlen(old_name) + 1;
+	old_path = (char *)malloc(sizeof(char) * old_path_len);
 	if (old_path == NULL) {
 		return DB_STORAGE_ERROR;
 	}
 
-	new_path = (char *)malloc(sizeof(char) * (strlen(CONFIG_MOUNT_POINT) + strlen(new_name) + 1));
+	new_path_len = strlen(CONFIG_MOUNT_POINT) + strlen(new_name) + 1;
+	new_path = (char *)malloc(sizeof(char) * new_path_len);
 	if (new_path == NULL) {
 		free(old_path);
 		return DB_STORAGE_ERROR;
 	}
 
-	snprintf(old_path, DB_MAX_FILENAME_LENGTH, "%s%s\0", CONFIG_MOUNT_POINT, old_name);
-	snprintf(new_path, DB_MAX_FILENAME_LENGTH, "%s%s\0", CONFIG_MOUNT_POINT, new_name);
+	snprintf(old_path, old_path_len, "%s%s", CONFIG_MOUNT_POINT, old_name);
+	snprintf(new_path, new_path_len, "%s%s", CONFIG_MOUNT_POINT, new_name);
 
 	if (rename(old_path, new_path) == OK) {
 		res = DB_OK;
