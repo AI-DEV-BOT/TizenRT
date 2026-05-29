@@ -88,6 +88,7 @@ struct index_record_s {
 ****************************************************************************/
 #ifdef CONFIG_ARASTORAGE_ENABLE_WRITE_BUFFER
 static struct insert_buffer_s g_storage_write_buffer;
+static ssize_t g_storage_write_buffer_size;
 
 /****************************************************************************
 * Public Functions
@@ -108,7 +109,9 @@ ssize_t storage_get_write_buffer_size(void)
 void storage_write_buffer_clean(void)
 {
 	memset(g_storage_write_buffer.file_name, 0, sizeof(g_storage_write_buffer.file_name));
-	memset(g_storage_write_buffer.buffer, 0, sizeof(g_storage_write_buffer.buffer));
+	if (g_storage_write_buffer.buffer != NULL && g_storage_write_buffer_size > 0) {
+		memset(g_storage_write_buffer.buffer, 0, (size_t)g_storage_write_buffer_size);
+	}
 	g_storage_write_buffer.data_size = 0;
 }
 
@@ -116,13 +119,15 @@ db_result_t storage_write_buffer_init()
 {
 	ssize_t size;
 	size = storage_get_write_buffer_size();
-
-	if (size > sizeof(g_storage_write_buffer.buffer)) {
-		g_storage_write_buffer.buffer = (unsigned char *)malloc(size * sizeof(unsigned char));
+	if (size <= 0) {
+		return DB_STORAGE_ERROR;
 	}
+
+	g_storage_write_buffer.buffer = (unsigned char *)malloc((size_t)size * sizeof(unsigned char));
 	if (g_storage_write_buffer.buffer == NULL) {
 		return DB_STORAGE_ERROR;
 	}
+	g_storage_write_buffer_size = size;
 	storage_write_buffer_clean();
 	return DB_OK;
 }
@@ -133,6 +138,9 @@ void storage_write_buffer_deinit()
 		free(g_storage_write_buffer.buffer);
 		g_storage_write_buffer.buffer = NULL;
 	}
+	g_storage_write_buffer_size = 0;
+	g_storage_write_buffer.data_size = 0;
+	g_storage_write_buffer.file_name[0] = '\0';
 }
 #endif
 db_result_t storage_generate_file(char *filename)
@@ -558,17 +566,46 @@ db_result_t storage_put_row(relation_t *rel, storage_row_t row, uint8_t flag)
 db_result_t storage_write_row(db_storage_id_t fd, storage_row_t row, unsigned length, char *filename)
 {
 #ifdef CONFIG_ARASTORAGE_ENABLE_WRITE_BUFFER
-	if (strncmp(g_storage_write_buffer.file_name, filename, TUPLE_NAME_LENGTH) != 0) {
-		storage_flush_insert_buffer();
+	size_t buffer_size;
+	ssize_t r;
+
+	if (g_storage_write_buffer.buffer == NULL || g_storage_write_buffer_size <= 0) {
+		return DB_STORAGE_ERROR;
 	}
-	if ((g_storage_write_buffer.data_size + length) >= storage_get_write_buffer_size()) {
-		storage_flush_insert_buffer();
+
+	buffer_size = (size_t)g_storage_write_buffer_size;
+	if (strlen(filename) >= sizeof(g_storage_write_buffer.file_name)) {
+		return DB_STORAGE_ERROR;
+	}
+
+	if (strcmp(g_storage_write_buffer.file_name, filename) != 0) {
+		if (DB_ERROR(storage_flush_insert_buffer())) {
+			return DB_STORAGE_ERROR;
+		}
+	}
+	if (length > buffer_size) {
+		if (DB_ERROR(storage_flush_insert_buffer())) {
+			return DB_STORAGE_ERROR;
+		}
+		r = storage_write(fd, row, length);
+		if (r != (ssize_t)length) {
+			return DB_STORAGE_ERROR;
+		}
+		return DB_OK;
+	}
+	if ((size_t)g_storage_write_buffer.data_size > buffer_size - (size_t)length) {
+		if (DB_ERROR(storage_flush_insert_buffer())) {
+			return DB_STORAGE_ERROR;
+		}
 	}
 	memcpy(g_storage_write_buffer.buffer + g_storage_write_buffer.data_size, row, length);
 	g_storage_write_buffer.data_size += length;
 	memcpy(g_storage_write_buffer.file_name, filename, strlen(filename) + 1);
 #else
-	if (storage_write(fd, row, length) < 0) {
+	ssize_t r;
+
+	r = storage_write(fd, row, length);
+	if (r != (ssize_t)length) {
 		DB_LOG_D("DB: Failed to store %u bytes\n", length);
 		return DB_STORAGE_ERROR;
 	}
@@ -588,6 +625,9 @@ db_result_t storage_flush_insert_buffer()
 		/* There is no data to flush, return here */
 		return DB_OK;
 	}
+	if (g_storage_write_buffer.buffer == NULL) {
+		return DB_STORAGE_ERROR;
+	}
 
 	fd = storage_open(g_storage_write_buffer.file_name, O_APPEND | O_RDWR);
 	if (fd < 0) {
@@ -596,7 +636,7 @@ db_result_t storage_flush_insert_buffer()
 	}
 
 	r = storage_write(fd, g_storage_write_buffer.buffer, g_storage_write_buffer.data_size);
-	if (r < 0) {
+	if (r != g_storage_write_buffer.data_size) {
 		storage_close(fd);
 		return DB_STORAGE_ERROR;
 	}
