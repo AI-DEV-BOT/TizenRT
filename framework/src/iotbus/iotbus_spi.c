@@ -177,7 +177,7 @@ int iotbus_spi_recv(iotbus_spi_context_h hnd, uint8_t *rxbuf, size_t length)
 
 	int res = read(handle->fd, rxbuf, length);
 	if (res < 0) {
-		return IOTBUS_ERROR_NONE;
+		return IOTBUS_ERROR_UNKNOWN;
 	}
 
 	return IOTBUS_ERROR_NONE;
