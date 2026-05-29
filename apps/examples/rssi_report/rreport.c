@@ -21,6 +21,8 @@
  ****************************************************************************/
 
 #include <tinyara/config.h>
+#include <errno.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include "rreport_config.h"
@@ -51,6 +53,9 @@
 
 
 #define OPT_OPTIONS "i:f:t:s:p:l:c:nh"
+#define RR_MAX_INTERVAL_MS (INT_MAX / 1000)
+#define RR_MAX_RSSI_COUNT (INT_MAX / (int)sizeof(int))
+
 typedef struct {
 	char *url;
 } rr_app_msg;
@@ -66,6 +71,20 @@ extern int rr_connect_ap(char *ssid, char *passwd);
 /*
  * Private Function
  */
+
+static int rr_parse_positive_int(const char *arg, int max_value)
+{
+	char *endptr;
+	long value;
+
+	errno = 0;
+	value = strtol(arg, &endptr, 10);
+	if (errno != 0 || endptr == arg || *endptr != '\0' || value <= 0 || value > max_value) {
+		return -1;
+	}
+
+	return 0;
+}
 
 void rr_monitor_rssi(void)
 {
@@ -157,10 +176,17 @@ int rreport_main(int argc, char *argv[])
 {
 	int opt;
 	int run = 0;
+
+	optind = 0;
+
 	while ((opt = getopt(argc, argv, OPT_OPTIONS)) != -1) {
 		run = 1;
 		switch (opt) {
 		case 'i':
+			if (rr_parse_positive_int(optarg, RR_MAX_INTERVAL_MS) < 0) {
+				printf("invalid interval: %s\n", optarg);
+				goto usage;
+			}
 			rr_set_interval(optarg);
 			break;
 		case 'f':
@@ -182,32 +208,35 @@ int rreport_main(int argc, char *argv[])
 			rr_set_ntp_option(1);
 			break;
 		case 'c':
+			if (rr_parse_positive_int(optarg, RR_MAX_RSSI_COUNT) < 0) {
+				printf("invalid count: %s\n", optarg);
+				goto usage;
+			}
 			rr_set_counts(optarg);
 			break;
 		case 'h':
-			run = 0;
-			break;
+			goto usage;
 		case ':':
 			printf("option needs a value\n");
-			run = 0;
-			break;
+			goto usage;
 		case '?':
 			printf("unknown option: %c\n", optopt);
-			run = 0;
-			break;
+			goto usage;
 		default:
-			run = 0;
-			break;
+			goto usage;
 		}
 	}
 
 	if (!run) {
-		printf("USAGE: %s\n", RR_USAGE);
-		return -1;
+		goto usage;
 	}
 
 	rr_run();
 
 	printf("report is finish\n");
 	return 0;
+
+usage:
+	printf("USAGE: %s\n", RR_USAGE);
+	return -1;
 }
