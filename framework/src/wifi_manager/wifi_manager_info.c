@@ -151,12 +151,11 @@ int wifimgr_get_wpa_supplicant_state(wifimgr_wpa_states_s *wpa_state)
 	trwifi_wpa_states wpa_state_utils;
 
 	trwifi_result_e wres = wifi_utils_get_wpa_supplicant_state(&wpa_state_utils);
-
-	wpa_state->wpa_supplicant_state = wpa_state_utils.wpa_supplicant_state;
 	if (wres == TRWIFI_FAIL) {
 		return -1;
 	}
 
+	wpa_state->wpa_supplicant_state = wpa_state_utils.wpa_supplicant_state;
 	wpa_state->wpa_supplicant_key_mgmt = wpa_state_utils.wpa_supplicant_key_mgmt;
 
 	return 0;

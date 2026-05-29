@@ -324,7 +324,9 @@ wifi_manager_result_e wifi_manager_get_signal_quality(wifi_manager_signal_qualit
 	wifimgr_signal_quality_s wifi_signal_quality = {
 		0,
 	};
-	wifimgr_get_signal_quality(&wifi_signal_quality);
+	if (wifimgr_get_signal_quality(&wifi_signal_quality) != 0) {
+		return WIFI_MANAGER_FAIL;
+	}
 
 	wifi_manager_signal_quality->channel = wifi_signal_quality.channel;
 	memcpy(&(wifi_manager_signal_quality->snr), &(wifi_signal_quality.snr), sizeof(signed char));
@@ -342,7 +344,9 @@ wifi_manager_result_e wifi_manager_get_disconnect_reason(int *disconnect_reason)
 		return WIFI_MANAGER_INVALID_ARGS;
 	}
 
-	wifimgr_get_disconnect_reason(disconnect_reason);
+	if (wifimgr_get_disconnect_reason(disconnect_reason) != 0) {
+		return WIFI_MANAGER_FAIL;
+	}
 
 	return WIFI_MANAGER_SUCCESS;
 }
@@ -357,7 +361,9 @@ wifi_manager_result_e wifi_manager_get_driver_info(wifi_manager_driver_info_s *w
 	wifimgr_driver_info_s driver_info = {
 		0,
 	};
-	wifimgr_get_driver_info(&driver_info);
+	if (wifimgr_get_driver_info(&driver_info) != 0) {
+		return WIFI_MANAGER_FAIL;
+	}
 
 	memcpy(wifi_manager_driver_info->lib_version, driver_info.lib_version, sizeof(driver_info.lib_version));
 
@@ -374,7 +380,9 @@ wifi_manager_result_e wifi_manager_get_wpa_supplicant_state(wifi_manager_wpa_sta
 	wifimgr_wpa_states_s wpa_state = {
 		0,
 	};
-	wifimgr_get_wpa_supplicant_state(&wpa_state);
+	if (wifimgr_get_wpa_supplicant_state(&wpa_state) != 0) {
+		return WIFI_MANAGER_FAIL;
+	}
 
 	wifi_manager_wpa_state->wpa_supplicant_state = wpa_state.wpa_supplicant_state;
 	wifi_manager_wpa_state->wpa_supplicant_key_mgmt = wpa_state.wpa_supplicant_key_mgmt;
