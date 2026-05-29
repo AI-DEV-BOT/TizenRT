@@ -118,6 +118,10 @@ iotbus_uart_context_h iotbus_uart_init(const char *path)
 	struct _iotbus_uart_s *handle;
 	iotbus_uart_context_h dev;
 
+	if (!path) {
+		return NULL;
+	}
+
 	fd = open(path, O_RDWR, 0666);
 	if (fd < 0) {
 		return NULL;
