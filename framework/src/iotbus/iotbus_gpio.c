@@ -310,6 +310,8 @@ int iotbus_gpio_set_drive_mode(iotbus_gpio_context_h dev, iotbus_gpio_drive_e dr
 	case IOTBUS_GPIO_DRIVE_FLOAT:
 		ret = ioctl(handle->fd, GPIOIOC_SET_DRIVE, (unsigned long)GPIO_DRIVE_FLOAT);
 		break;
+	default:
+		return IOTBUS_ERROR_INVALID_PARAMETER;
 	}
 
 	if (ret != 0) {
@@ -523,7 +525,7 @@ int iotbus_gpio_get_direction(iotbus_gpio_context_h dev, iotbus_gpio_direction_e
 {
 	struct _iotbus_gpio_s *handle;
 
-	if (!dev || !dev->handle) {
+	if (!dev || !dev->handle || !dir) {
 		return IOTBUS_ERROR_INVALID_PARAMETER;
 	}
 
@@ -555,7 +557,7 @@ int iotbus_gpio_get_edge_mode(iotbus_gpio_context_h dev, iotbus_gpio_edge_e * ed
 {
 	struct _iotbus_gpio_s *handle;
 
-	if (!dev || !dev->handle) {
+	if (!dev || !dev->handle || !edge) {
 		return IOTBUS_ERROR_INVALID_PARAMETER;
 	}
 
@@ -572,7 +574,7 @@ int iotbus_gpio_get_drive_mode(iotbus_gpio_context_h dev, iotbus_gpio_drive_e * 
 {
 	struct _iotbus_gpio_s *handle;
 
-	if (!dev || !dev->handle) {
+	if (!dev || !dev->handle || !drive) {
 		return IOTBUS_ERROR_INVALID_PARAMETER;
 	}
 

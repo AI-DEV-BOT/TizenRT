@@ -96,6 +96,7 @@ static void utc_systemio_gpio_get_direction_n(void)
 {
 	iotbus_gpio_direction_e direction;
 	TC_ASSERT_EQ("iotbus_gpio_get_direction", iotbus_gpio_get_direction(0, &direction), IOTBUS_ERROR_INVALID_PARAMETER);
+	TC_ASSERT_EQ("iotbus_gpio_get_direction", iotbus_gpio_get_direction(gpio, NULL), IOTBUS_ERROR_INVALID_PARAMETER);
 	TC_SUCCESS_RESULT();
 }
 
@@ -141,6 +142,7 @@ static void utc_systemio_gpio_get_edge_mode_n(void)
 {
 	iotbus_gpio_edge_e edgemode;
 	TC_ASSERT_EQ("iotbus_gpio_get_edge_mode", iotbus_gpio_get_edge_mode(NULL, &edgemode), IOTBUS_ERROR_INVALID_PARAMETER);
+	TC_ASSERT_EQ("iotbus_gpio_get_edge_mode", iotbus_gpio_get_edge_mode(gpio, NULL), IOTBUS_ERROR_INVALID_PARAMETER);
 	TC_SUCCESS_RESULT();
 }
 
@@ -165,6 +167,7 @@ static void utc_systemio_gpio_set_drive_mode_p_IOTBUS_GPIO_DRIVE_FLOAT(void)
 static void utc_systemio_gpio_set_drive_mode_n(void)
 {
 	TC_ASSERT_EQ("iotbus_gpio_set_drive_mode", iotbus_gpio_set_drive_mode(NULL, TEST_GPIO_INVALID), IOTBUS_ERROR_INVALID_PARAMETER);
+	TC_ASSERT_EQ("iotbus_gpio_set_drive_mode", iotbus_gpio_set_drive_mode(gpio, TEST_GPIO_INVALID), IOTBUS_ERROR_INVALID_PARAMETER);
 	TC_SUCCESS_RESULT();
 }
 
@@ -172,6 +175,7 @@ static void utc_systemio_gpio_get_drive_mode_n(void)
 {
 	iotbus_gpio_drive_e drivemode;
 	TC_ASSERT_EQ("iotbus_gpio_get_drive_mode", iotbus_gpio_get_drive_mode(NULL, &drivemode), IOTBUS_ERROR_INVALID_PARAMETER);
+	TC_ASSERT_EQ("iotbus_gpio_get_drive_mode", iotbus_gpio_get_drive_mode(gpio, NULL), IOTBUS_ERROR_INVALID_PARAMETER);
 	TC_SUCCESS_RESULT();
 }
 
