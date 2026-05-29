@@ -53,6 +53,7 @@ wifi_manager_result_e dhcpc_get_ipaddr(void)
 	if (ret != 0) {
 		NET_LOGE(TAG, "[DHCPC] get IP address fail\n");
 		WIFIADD_ERR_RECORD(ERR_WIFIMGR_CONNECT_DHCPC_FAIL);
+		dhcp_client_stop(WIFIMGR_STA_IFNAME);
 		return wret;
 	}
 	NET_LOGV(TAG, "[DHCPC] get IP address %s\n", inet_ntoa(ip));
