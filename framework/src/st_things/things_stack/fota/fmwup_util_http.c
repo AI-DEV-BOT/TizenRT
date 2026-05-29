@@ -114,6 +114,12 @@ static bool	is_link_fail;
 
 static void callback(struct http_client_response_t *response)
 {
+	if (response == NULL) {
+		is_link_fail = true;
+		THINGS_LOG_E(TAG, "recv callback response is null");
+		return;
+	}
+
 	if (response->status != 200) {
 		is_link_fail = true;
 		THINGS_LOG_E(TAG, "recv callback status %d", response->status);
@@ -121,9 +127,28 @@ static void callback(struct http_client_response_t *response)
 	}
 
 	if (download_state == FOTA_DOWNLOAD_STATE_JSON) {
-		strncpy(json_str + recv_size, response->entity, response->entity_len);
+		if (json_str == NULL || recv_size > FOTA_REC_JSON_SIZE || response->entity_len > FOTA_REC_JSON_SIZE - recv_size) {
+			is_link_fail = true;
+			THINGS_LOG_E(TAG, "received JSON is too large");
+			return;
+		}
+		if (response->entity_len > 0 && response->entity == NULL) {
+			is_link_fail = true;
+			THINGS_LOG_E(TAG, "received JSON entity is null");
+			return;
+		}
+		if (response->entity_len > 0) {
+			memcpy(json_str + recv_size, response->entity, response->entity_len);
+		}
 	} else if (download_state == FOTA_DOWNLOAD_STATE_BINARY) {
-		fotahal_write(fotahal_handle, response->entity, response->entity_len);
+		if (response->entity_len > 0 && response->entity == NULL) {
+			is_link_fail = true;
+			THINGS_LOG_E(TAG, "received binary entity is null");
+			return;
+		}
+		if (response->entity_len > 0) {
+			fotahal_write(fotahal_handle, response->entity, response->entity_len);
+		}
 	}
 	recv_size += response->entity_len;
 	total_size = response->total_len;
@@ -133,19 +158,24 @@ static void callback(struct http_client_response_t *response)
  * Name: wget_main
  ****************************************************************************/
 
-int webclient_init_request(char *url, struct http_client_request_t *request)
+static int webclient_init_request(const char *url, struct http_client_request_t *request)
 {
 	int ret = -1;
+	size_t url_len;
+
+	if (url == NULL || request == NULL) {
+		return ret;
+	}
 
 	memset(request, 0, sizeof(struct http_client_request_t));
 
-	request->method = WGET_MODE_GET;	
-	request->url = (char *)things_malloc(strlen(url) + 1);
+	request->method = WGET_MODE_GET;
+	url_len = strlen(url);
+	request->url = (char *)things_malloc(url_len + 1);
 	if (!request->url) {
 		return ret;
 	}
-	strncpy(request->url, url, strlen(url));
-	request->url[strlen(url)] = '\0';
+	memcpy(request->url, url, url_len + 1);
 
 #ifdef CONFIG_NET_SECURITY_TLS
 	if (!strncmp(request->url, "https", 5)) {
@@ -155,6 +185,8 @@ int webclient_init_request(char *url, struct http_client_request_t *request)
 	if (!strncmp(request->url, "http", 4)) {
 		g_https = 0;
 	} else {
+		things_free(request->url);
+		request->url = NULL;
 		return ret;
 	}
 
@@ -164,8 +196,13 @@ int webclient_init_request(char *url, struct http_client_request_t *request)
 	return ret;
 }
 
-int wget_from_url(char *download_url) 
+static int wget_from_url(const char *download_url)
 {
+	if (download_url == NULL) {
+		THINGS_LOG_E(TAG, "download url is null");
+		return -1;
+	}
+
 	THINGS_LOG_V(TAG, "download url : %s\n", download_url);
 
 	struct http_client_request_t request;
@@ -178,7 +215,7 @@ int wget_from_url(char *download_url)
 
 	if (webclient_init_request(download_url, &request) != 0) {
 		THINGS_LOG_E(TAG, "webclient_init_request error");
-		return NULL;
+		return ret;
 	}
 
 	ssl_config = g_https ? &g_config : NULL;
@@ -215,6 +252,9 @@ release_out:
 	 * must release keyvalue list for request headers
 	 */
 	http_keyvalue_list_release(&headers);
+	if (request.url != NULL) {
+		things_free(request.url);
+	}
 	THINGS_LOG_D(TAG, "end request");
 
 	return ret;
@@ -225,7 +265,12 @@ int fmwup_http_download_file(const char *download_url)
 	THINGS_LOG_D(TAG, THINGS_FUNC_ENTRY);
 
 	download_state = FOTA_DOWNLOAD_STATE_JSON;
-	json_str = (char *)things_malloc(FOTA_REC_JSON_SIZE); 
+	json_str = (char *)things_malloc(FOTA_REC_JSON_SIZE + 1);
+	if (json_str == NULL) {
+		download_state = FOTA_DOWNLOAD_STATE_NONE;
+		return -1;
+	}
+	json_str[0] = '\0';
 	recv_size = 0;
 	
 	is_link_fail = false;
@@ -238,13 +283,12 @@ int fmwup_http_download_file(const char *download_url)
 		return -1;
 	}
 
-	json_str[recv_size] = 0;
-
-	if (is_link_fail) {
+	if (is_link_fail || recv_size > FOTA_REC_JSON_SIZE) {
 		things_free(json_str);
 		download_state = FOTA_DOWNLOAD_STATE_NONE;
 		return -1;
 	}
+	json_str[recv_size] = '\0';
 
 	THINGS_LOG_D(TAG, "[recv:JSON] state : %d / recv_size : %u / total size : %u / json = %s", download_state, recv_size, total_size, json_str);
 
@@ -266,10 +310,22 @@ int fmwup_http_download_file(const char *download_url)
 
 
 	cJSON *root = cJSON_Parse((const char *)json_str);
-	cJSON *url = cJSON_GetObjectItem(root, KEY_URL);
+	cJSON *url = root != NULL ? cJSON_GetObjectItem(root, KEY_URL) : NULL;
 	recv_size = 0;
 
 	is_link_fail = false;
+
+	if (url == NULL || url->valuestring == NULL) {
+		THINGS_LOG_E(TAG, "download URL is missing");
+		if (root != NULL) {
+			cJSON_Delete(root);
+		}
+		fotahal_erase(fotahal_handle);
+		fotahal_close(fotahal_handle);
+		things_free(json_str);
+		download_state = FOTA_DOWNLOAD_STATE_NONE;
+		return -1;
+	}
 
 	if (wget_from_url(url->valuestring) < 0) {
 		THINGS_LOG_E(TAG, "wget_from_url error");
@@ -285,6 +341,9 @@ int fmwup_http_download_file(const char *download_url)
 	}
 
 	if (is_link_fail) {
+		if (root != NULL) {
+			cJSON_Delete(root);
+		}
 		things_free(json_str);
 		fotahal_erase(fotahal_handle);
 		fotahal_close(fotahal_handle);
