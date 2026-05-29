@@ -140,8 +140,10 @@ static int messaging_rcv_nonblock(mqd_t mqdes, const char *port_name, msg_recv_b
 	return OK;
 
 errout_with_msg:
-	sq_rem((FAR sq_entry_t *)port_info, &g_port_info_list);
-	MSG_FREE(port_info);
+	if (port_info != NULL) {
+		sq_rem((FAR sq_entry_t *)port_info, &g_port_info_list);
+		MSG_FREE(port_info);
+	}
 errout_with_mq:
 	mq_close(mqdes);
 	MSG_ASPRINTF(&internal_portname, "%s%d", port_name, getpid());
