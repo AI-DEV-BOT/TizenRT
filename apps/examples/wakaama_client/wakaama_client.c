@@ -56,22 +56,9 @@ static uint8_t appscan_iteration;
 #define DM_SERVERIP "192.168.1.152"
 #define DM_SERVERPORT LWM2M_STANDARD_PORT_STR
 
-#define APP_SERVER_IPLEN 20
-#define APP_SERVER_PORTLEN 6
-
 extern int dm_lwm2m_change_client_resource(char *buffer);
 
 static int g_wakaama_initialized;
-
-struct wakaama_param_s {
-	char serverip[20];
-	char serverport[6];
-	unsigned int lifetime;
-};
-
-typedef struct wakaama_param_s wakaama_param_t;
-
-static wakaama_param_t wakaama_param;
 
 static struct dm_lwm2m_context_s dm_context;
 static int g_isconnected;
@@ -237,10 +224,14 @@ int wakaamaclient_main(int argc, char *argv[])
 		case 'p':
 			opt++;
 			WAKAAMA_CHECK_ARG();
-			strncpy(wakaama_param.serverport, argv[opt], strlen(argv[opt]));
+			if (strlcpy(dm_context.server_info.port, argv[opt],
+						sizeof(dm_context.server_info.port)) >= sizeof(dm_context.server_info.port)) {
+				app_print_usage();
+				return 0;
+			}
 			break;
 		case 'g': {
-			char ipAddress[IPADDRLEN_MAX];
+			char ipAddress[IPADDRLEN_MAX] = { '\0' };
 			int ret;
 
 			WAKAAMA_CHECK_ARG();
@@ -253,12 +244,12 @@ int wakaamaclient_main(int argc, char *argv[])
 			return 0;
 		}
 		case 'h': {
-			char server_port[PORTLEN];
+			char server_port[PORTLEN] = { '\0' };
 			int ret;
 
 			WAKAAMA_CHECK_ARG();
 			ret = dm_lwm2m_get_server_port(server_port);
-			if (ret != DM_ERROR_NONE) {
+			if (ret == DM_ERROR_NONE) {
 				printf("Server port is %s\n", server_port);
 			} else {
 				printf("Error reading server port\n");
