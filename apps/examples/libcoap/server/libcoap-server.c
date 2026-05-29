@@ -714,8 +714,8 @@ int coap_server_test_main(int argc, char **argv)
 	arg.argc = argc;
 	arg.argv = argv;
 
-	if ((status = pthread_create(&tid, &attr, (pthread_startroutine_t)coap_server_test_run, &arg)) < 0) {
-		printf("coap_server_test_main : failed to run coap-client, errno %d\n", errno);
+	if ((status = pthread_create(&tid, &attr, (pthread_startroutine_t)coap_server_test_run, &arg)) != 0) {
+		printf("coap_server_test_main : failed to run coap-server, error %d\n", status);
 		return -1;
 	}
 
