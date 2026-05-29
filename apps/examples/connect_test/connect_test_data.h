@@ -20,7 +20,7 @@
 #define BUF_SIZE 1024
 #define ACK_SIZE 128
 #define MAC_BUF_SIZE 13
-#define IP_BUF_SIZE 15
+#define IP_BUF_SIZE 16
 #define BUF_SIZE_UDP 256
 #define ACK_SIZE_UDP 128
 

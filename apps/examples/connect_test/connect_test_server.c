@@ -18,6 +18,7 @@
 #include <tinyara/config.h>
 #include <stdio.h>
 #include <errno.h>
+#include <string.h>
 #include <sys/socket.h>
 #include <wifi_manager/wifi_manager.h>
 #include <stress_tool/st_perf.h>
@@ -54,10 +55,10 @@ static uint8_t g_WM_IS_TLS = 0;
 static uint32_t g_WM_TLS_DATA_SIZE = 64;
 static char *g_WM_HOSTNAME_FILE = NULL;
 static struct ct_queue *g_ct_queue = NULL;
-static char g_ipv4_buf[18] = {
+static char g_ipv4_buf[IP_BUF_SIZE] = {
 	'\0',
 };
-static char g_broadcast_message[30] = {
+static char g_broadcast_message[MAC_BUF_SIZE + IP_BUF_SIZE] = {
 	'\0',
 };
 
@@ -169,8 +170,9 @@ retry_connection:
 	dest_addr.sin_addr.s_addr = INADDR_BROADCAST;	
 	int conn = 0;
 	while (g_broadcast_flag && retry--) {
-		int res = sendto(sock, g_broadcast_message, sizeof(g_broadcast_message), 0, (struct sockaddr *)&dest_addr, sizeof(dest_addr));
-		if (res < 0) {			
+		int res = sendto(sock, g_broadcast_message, strlen(g_broadcast_message) + 1, 0,
+				(struct sockaddr *)&dest_addr, sizeof(dest_addr));
+		if (res < 0) {
 			if (!is_network) {
 				CT_LOG(TAG, "connection_got_broken");
 				close(sock);
@@ -339,11 +341,12 @@ static int _run_procedure()
 		CT_LOGE(TAG, "get_device_ip return %d", res);
 		return -1;
 	}
-	strncpy(g_broadcast_message, (const char *)g_mac_buf_server,
-			strlen((const char *)g_mac_buf_server));
-	strcat(g_broadcast_message, " ");
-	strncat(g_broadcast_message, (const char *)g_ipv4_buf,
-			strlen((const char *)g_ipv4_buf));
+	res = snprintf(g_broadcast_message, sizeof(g_broadcast_message), "%s %s",
+			g_mac_buf_server, g_ipv4_buf);
+	if (res < 0 || (size_t)res >= sizeof(g_broadcast_message)) {
+		CT_LOGE(TAG, "broadcast message formatting failed");
+		return -1;
+	}
 	g_broadcast_flag = true;
 
 	pthread_t tid;
@@ -442,6 +445,6 @@ void connect_test_server(void *arg)
 	ST_RUN_TEST(wifi);
 	ST_RESULT_TEST(wifi);
 
-	CT_LOG(TAG, "deinit sem");	
+	CT_LOG(TAG, "deinit sem");
 	ct_destroy_queue(g_ct_queue);
 }
