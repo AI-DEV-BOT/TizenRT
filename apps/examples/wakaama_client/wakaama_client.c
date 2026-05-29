@@ -78,10 +78,22 @@ static int g_isconnected;
 
 struct work_s wakaama_wq;
 
+static int app_copy_arg(char *dest, size_t dest_len, const char *src)
+{
+	size_t len = strlen(src);
+
+	if (len >= dest_len) {
+		return -1;
+	}
+
+	memcpy(dest, src, len + 1);
+	return 0;
+}
+
 void app_init_param(void)
 {
-	strncpy(dm_context.server_info.ipAddress, DM_SERVERIP, strlen(DM_SERVERIP));
-	strncpy(dm_context.server_info.port, DM_SERVERPORT, strlen(DM_SERVERPORT));
+	(void)app_copy_arg(dm_context.server_info.ipAddress, sizeof(dm_context.server_info.ipAddress), DM_SERVERIP);
+	(void)app_copy_arg(dm_context.server_info.port, sizeof(dm_context.server_info.port), DM_SERVERPORT);
 	dm_context.client_info.lifetime = DM_LIFETIME;
 }
 
@@ -185,8 +197,10 @@ int wakaamaclient_main(int argc, char *argv[])
 			opt++;
 			WAKAAMA_CHECK_ARG();
 			bootstrap_requested = true;
-			strncpy(dm_context.server_info.ipAddress, \
-					argv[opt], strlen(argv[opt]));
+			if (app_copy_arg(dm_context.server_info.ipAddress, sizeof(dm_context.server_info.ipAddress), argv[opt]) < 0) {
+				printf("server ip is too long\n");
+				return -1;
+			}
 			break;
 		case 't':
 			opt++;
@@ -200,8 +214,10 @@ int wakaamaclient_main(int argc, char *argv[])
 		case 's':
 			opt++;
 			WAKAAMA_CHECK_ARG();
-			strncpy(dm_context.server_info.ipAddress, \
-					argv[opt], strlen(argv[opt]));
+			if (app_copy_arg(dm_context.server_info.ipAddress, sizeof(dm_context.server_info.ipAddress), argv[opt]) < 0) {
+				printf("server ip is too long\n");
+				return -1;
+			}
 			break;
 
 		case 'c':
@@ -219,14 +235,21 @@ int wakaamaclient_main(int argc, char *argv[])
 #endif
 		case 'n': {
 			char argbuffer[20];
+			int written;
+
 			opt++;
 			WAKAAMA_CHECK_ARG();
+			if (opt + 1 >= argc) {
+				app_print_usage();
+				return -1;
+			}
 
-			memset(argbuffer, 0x00, 20);
-			strncpy(argbuffer, argv[opt], strlen(argv[opt]));
+			written = snprintf(argbuffer, sizeof(argbuffer), "%s %s", argv[opt], argv[opt + 1]);
+			if (written < 0 || written >= (int)sizeof(argbuffer)) {
+				printf("resource command is too long\n");
+				return -1;
+			}
 			opt++;
-			strcat(argbuffer, " ");
-			strncat(argbuffer, argv[opt], strlen(argv[opt]));
 			dm_lwm2m_change_client_resource(argbuffer);
 		}
 		return 0;
@@ -237,7 +260,10 @@ int wakaamaclient_main(int argc, char *argv[])
 		case 'p':
 			opt++;
 			WAKAAMA_CHECK_ARG();
-			strncpy(wakaama_param.serverport, argv[opt], strlen(argv[opt]));
+			if (app_copy_arg(wakaama_param.serverport, sizeof(wakaama_param.serverport), argv[opt]) < 0) {
+				printf("server port is too long\n");
+				return -1;
+			}
 			break;
 		case 'g': {
 			char ipAddress[IPADDRLEN_MAX];
@@ -270,8 +296,10 @@ int wakaamaclient_main(int argc, char *argv[])
 			opt++;
 			WAKAAMA_CHECK_ARG();
 			printf("Read all resource of an object instance %s\n", argv[opt]);
-			memset(argbuffer, 0x00, 20);
-			strncpy(argbuffer, argv[opt], strlen(argv[opt]));
+			if (app_copy_arg(argbuffer, sizeof(argbuffer), argv[opt]) < 0) {
+				printf("resource path is too long\n");
+				return -1;
+			}
 			if (dm_lwm2m_display_client_resource(argbuffer) != DM_ERROR_NONE) {
 				printf("object dump did not work\n");
 			}
