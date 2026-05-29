@@ -422,6 +422,12 @@ int dm_conn_get_scan_result(dm_scan_info_t **result)
 {
 	dm_scan_info_t *curr_record;
 	dm_scan_info_t *prev_record = NULL;
+	int ssid_len;
+
+	if (result == NULL) {
+		return DM_ERROR_INVALID_PARAMETER;
+	}
+	*result = NULL;
 	if (g_wifi_scan_result == NULL) {
 		return DM_ERROR_NO_DATA;
 	}
@@ -429,7 +435,7 @@ int dm_conn_get_scan_result(dm_scan_info_t **result)
 	g_wifi_scan_iter = g_wifi_scan_result;
 
 	do {
-		curr_record = (dm_scan_info_t *)malloc(sizeof(dm_scan_info_t));
+		curr_record = (dm_scan_info_t *)calloc(1, sizeof(dm_scan_info_t));
 		if (curr_record == NULL) {
 			dm_conn_free_scan_result(result);
 			return DM_ERROR_UNKNOWN;
@@ -440,11 +446,15 @@ int dm_conn_get_scan_result(dm_scan_info_t **result)
 			prev_record->next = curr_record;
 		}
 
-		memset(curr_record->ssid, 0x00, SLSI_SSID_LEN + 1);
-		memset(curr_record->bssid, 0x00, DM_BSSID_LEN);
 		curr_record->rssi = g_wifi_scan_iter->rssi;
-		strncpy(curr_record->ssid, (char *)g_wifi_scan_iter->ssid, strlen((const  char*)g_wifi_scan_iter->ssid));
-		strncpy(curr_record->bssid, (char *)g_wifi_scan_iter->bssid, strlen((const  char*)g_wifi_scan_iter->bssid));
+		ssid_len = g_wifi_scan_iter->ssid_len;
+		if (ssid_len < 0) {
+			ssid_len = 0;
+		} else if (ssid_len > SLSI_SSID_LEN) {
+			ssid_len = SLSI_SSID_LEN;
+		}
+		memcpy(curr_record->ssid, g_wifi_scan_iter->ssid, ssid_len);
+		strncpy(curr_record->bssid, (char *)g_wifi_scan_iter->bssid, sizeof(curr_record->bssid) - 1);
 		prev_record = curr_record;
 		g_wifi_scan_iter = g_wifi_scan_iter->next;
 	} while (g_wifi_scan_iter != NULL);
@@ -458,6 +468,10 @@ int dm_conn_free_scan_result(dm_scan_info_t **result)
 {
 	dm_scan_info_t *curr_record;
 	dm_scan_info_t *next_record;
+
+	if (result == NULL) {
+		return DM_ERROR_INVALID_PARAMETER;
+	}
 
 	curr_record = *result;
 	while (curr_record != NULL) {
