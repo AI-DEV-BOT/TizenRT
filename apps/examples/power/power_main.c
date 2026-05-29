@@ -24,9 +24,11 @@
 #include <tinyara/pm/pm.h>
 
 #include <sys/types.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdbool.h>
+#include <string.h>
 #include <fcntl.h>
 #include <errno.h>
 #include <unistd.h>
@@ -50,7 +52,9 @@ static int is_running;
 
 static int pm_sleep_test(void *args)
 {
-	printf("pm sleep thread start (time: %d)\n", (int)args);
+	int sleep_time = (int)(intptr_t)args;
+
+	printf("pm sleep thread start (time: %d)\n", sleep_time);
 
 	int fd = open(PM_DRVPATH, O_WRONLY);
 	if (fd < 0) {
@@ -59,7 +63,7 @@ static int pm_sleep_test(void *args)
 	}
 
 	while (is_running) {
-		if (ioctl(fd, PMIOC_SLEEP, (int)args) < 0) {
+		if (ioctl(fd, PMIOC_SLEEP, sleep_time) < 0) {
 			printf("Fail to pm sleep(errno %d)\n", get_errno());
 			close(fd);
 			return -1;
@@ -168,12 +172,14 @@ static int start_pm_test(int argc, char *argv[])
 	fd = open(PM_DRVPATH, O_WRONLY);
 	if (fd < 0) {
 		printf("Fail to open pm start(errno %d)", get_errno());
+		is_running = false;
 		return -1;
 	}
 
 	if(ioctl(fd, PMIOC_START, 0) < 0) {
 		printf("Fail to pm start(errno %d)\n", get_errno());
 		close(fd);
+		is_running = false;
 		return -1;
 	}
 
@@ -186,20 +192,30 @@ static int start_pm_test(int argc, char *argv[])
 			if (i + 1 < argc && argv[i + 1][0] != '-') {
 				timed_wakeup_time = atoi(argv[++i]);
 			}
+			if (timed_wakeup_time <= 0) {
+				printf("Invalid timed wakeup time %d\n", timed_wakeup_time);
+				close(fd);
+				is_running = false;
+				return -1;
+			}
 		}
 	}
 
 	if (suspend_resume_test) {
-		if (pthread_create(&suspend_resume_tid, NULL, (pthread_startroutine_t)pm_suspend_resume_test, NULL) < 0) {
-			printf("Failed to create suspend test pthread(%d):\n", get_errno());
+		ret = pthread_create(&suspend_resume_tid, NULL, (pthread_startroutine_t)pm_suspend_resume_test, NULL);
+		if (ret != 0) {
+			printf("Failed to create suspend test pthread(%d):\n", ret);
 			close(fd);
+			is_running = false;
 			return -1;
 		}
 	}
 
 	if (timed_wakeup_test) {
-		if (pthread_create(&pm_sleep_tid, NULL, (pthread_startroutine_t)pm_sleep_test, (void*)timed_wakeup_time) < 0) {
-			printf("Failed to create pm sleep pthread(%d):\n", get_errno());
+		ret = pthread_create(&pm_sleep_tid, NULL, (pthread_startroutine_t)pm_sleep_test, (void *)(intptr_t)timed_wakeup_time);
+		if (ret != 0) {
+			printf("Failed to create pm sleep pthread(%d):\n", ret);
+			is_running = false;
 			if (suspend_resume_test) {
 				pthread_cancel(suspend_resume_tid);
 			}
@@ -225,6 +241,7 @@ static int start_pm_test(int argc, char *argv[])
 
 	close(fd);
 	printf("######################### PM LONG TERM TEST END #########################\n");
+	is_running = false;
 
 	return 0;
 }
