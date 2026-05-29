@@ -88,7 +88,7 @@ int vwifi_create_event(uint32_t event, int32_t result, int32_t sleep)
 	argv[0] = event_buf;
 	argv[1] = res_buf;
 	argv[2] = sleep_buf;
-	argv[2] = NULL;
+	argv[3] = NULL;
 
 	int res = kernel_thread("vwifi_evt", 100, 2048, _generate_evt, argv);
 	if (res == -1) {
