@@ -416,10 +416,19 @@ static void sysdbg_print(void)
 
 static ssize_t sysdbg_write(FAR struct file *filep, FAR const char *buffer, size_t buflen)
 {
+	char cmd[64] = { '\0' };
 	char arg1[32] = { '\0' };
 	char arg2[32] = { '\0' };
+	size_t copylen;
 
-	sscanf(buffer, "%s %s", arg1, arg2);
+	if (buffer == NULL || buflen == 0) {
+		return -EINVAL;
+	}
+
+	copylen = buflen < sizeof(cmd) ? buflen : sizeof(cmd) - 1;
+	memcpy(cmd, buffer, copylen);
+
+	sscanf(cmd, "%31s %31s", arg1, arg2);
 
 	if (strncmp("enable_monitor", arg1, 14) == 0) {
 		sysdbg_monitor_enable();
