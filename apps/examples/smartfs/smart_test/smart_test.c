@@ -69,6 +69,8 @@
  * Pre-processor Definitions
  ****************************************************************************/
 
+#define SMART_TEST_FILE_MODE 0666
+
 /****************************************************************************
  * Private data
  ****************************************************************************/
@@ -88,6 +90,42 @@ static int g_totalRecords = 40000;
 /****************************************************************************
  * Private Functions
  ****************************************************************************/
+
+static int smart_write_all(int fd, const void *buf, size_t buflen)
+{
+	const char *ptr = (const char *)buf;
+	ssize_t nwritten;
+
+	while (buflen > 0) {
+		nwritten = write(fd, ptr, buflen);
+		if (nwritten <= 0) {
+			return ERROR;
+		}
+
+		ptr += nwritten;
+		buflen -= nwritten;
+	}
+
+	return OK;
+}
+
+static int smart_read_all(int fd, void *buf, size_t buflen)
+{
+	char *ptr = (char *)buf;
+	ssize_t nread;
+
+	while (buflen > 0) {
+		nread = read(fd, ptr, buflen);
+		if (nread <= 0) {
+			return ERROR;
+		}
+
+		ptr += nread;
+		buflen -= nread;
+	}
+
+	return OK;
+}
 
 /****************************************************************************
  * Name: smart_create_test_file
@@ -389,9 +427,16 @@ static int smart_circular_log_test(char *filename)
 	int x;
 	int recordNo;
 	int bufSize;
+	off_t offset;
 	int pass = TRUE;
+	int ret = OK;
 
 	/* Calculate the size of our granular "erase record" writes */
+
+	if (g_recordLen <= 0 || g_eraseCount <= 0 || g_totalRecords <= 0) {
+		printf("Invalid record parameters\n");
+		return -EINVAL;
+	}
 
 	bufSize = g_recordLen * g_eraseCount;
 	if (bufSize == 0) {
@@ -418,7 +463,7 @@ static int smart_circular_log_test(char *filename)
 
 	/* Open the circular log file */
 
-	fd = open(filename, O_RDWR | O_CREAT);
+	fd = open(filename, O_RDWR | O_CREAT | O_TRUNC, SMART_TEST_FILE_MODE);
 	if (fd == -1) {
 		printf("Unable to create file %s\n", filename);
 		free(buffer);
@@ -431,7 +476,11 @@ static int smart_circular_log_test(char *filename)
 	printf("Creating circular log with %d records\n", g_totalRecords);
 	memset(buffer, 0xFF, g_recordLen);
 	for (x = 0; x < g_totalRecords; x++) {
-		write(fd, buffer, g_recordLen);
+		if (smart_write_all(fd, buffer, g_recordLen) != OK) {
+			printf("Failed to initialize record %d: %d\n", x, errno);
+			ret = ERROR;
+			goto errout_with_fd;
+		}
 	}
 
 	close(fd);
@@ -464,37 +513,73 @@ static int smart_circular_log_test(char *filename)
 
 		/* Seek to the record location in the file */
 
-		lseek(fd, g_recordLen * recordNo, SEEK_SET);
+		offset = g_recordLen * recordNo;
+		if (lseek(fd, offset, SEEK_SET) != offset) {
+			printf("Failed to seek record %d: %d\n", recordNo, errno);
+			ret = ERROR;
+			goto errout_with_fd;
+		}
 
 		/* Write the new record to the file */
 
-		if ((recordNo & (g_eraseCount - 1)) == 0) {
+		if ((recordNo % g_eraseCount) == 0) {
 			/* Every g_eraseCount records we will write a larger
 			 * buffer with our record and padded with 0xFF to
 			 * the end of our larger buffer.
 			 */
 
 			memset(&buffer[g_recordLen], 0xFF, bufSize - g_recordLen);
-			write(fd, buffer, bufSize);
+			ret = smart_write_all(fd, buffer, bufSize);
 		} else {
 			/* Just write a single record */
 
-			write(fd, buffer, g_recordLen);
+			ret = smart_write_all(fd, buffer, g_recordLen);
+		}
+
+		if (ret != OK) {
+			printf("Failed to write record %d: %d\n", recordNo, errno);
+			goto errout_with_fd;
 		}
 
 		/* Now perform a couple of simulated flag updates */
 
-		lseek(fd, g_recordLen * recordNo, SEEK_SET);
+		if (lseek(fd, offset, SEEK_SET) != offset) {
+			printf("Failed to seek flag for record %d: %d\n", recordNo, errno);
+			ret = ERROR;
+			goto errout_with_fd;
+		}
 		buffer[0] = 0xFE;
-		write(fd, buffer, 1);
-		lseek(fd, g_recordLen * recordNo, SEEK_SET);
+		if (smart_write_all(fd, buffer, 1) != OK) {
+			printf("Failed to write first flag for record %d: %d\n", recordNo, errno);
+			ret = ERROR;
+			goto errout_with_fd;
+		}
+
+		if (lseek(fd, offset, SEEK_SET) != offset) {
+			printf("Failed to seek second flag for record %d: %d\n", recordNo, errno);
+			ret = ERROR;
+			goto errout_with_fd;
+		}
 		buffer[0] = 0xFC;
-		write(fd, buffer, 1);
+		if (smart_write_all(fd, buffer, 1) != OK) {
+			printf("Failed to write second flag for record %d: %d\n", recordNo, errno);
+			ret = ERROR;
+			goto errout_with_fd;
+		}
 
 		/* Now read the data back and compare it */
 
-		lseek(fd, g_recordLen * recordNo, SEEK_SET);
-		read(fd, cmpbuf, g_recordLen);
+		if (lseek(fd, offset, SEEK_SET) != offset) {
+			printf("Failed to seek compare record %d: %d\n", recordNo, errno);
+			ret = ERROR;
+			goto errout_with_fd;
+		}
+
+		if (smart_read_all(fd, cmpbuf, g_recordLen) != OK) {
+			printf("Failed to read record %d: %d\n", recordNo, errno);
+			ret = ERROR;
+			goto errout_with_fd;
+		}
 
 		for (s1 = 0; s1 < g_recordLen; s1++) {
 			if (buffer[s1] != cmpbuf[s1]) {
@@ -502,8 +587,13 @@ static int smart_circular_log_test(char *filename)
 				printf("\tExpected \"%02x\"", cmpbuf[s1]);
 				printf("\rReceived \"%02x\"", buffer[s1]);
 				pass = FALSE;
+				ret = ERROR;
 				break;
 			}
+		}
+
+		if (!pass) {
+			break;
 		}
 
 		printf("\r%d", x);
@@ -525,7 +615,13 @@ static int smart_circular_log_test(char *filename)
 	close(fd);
 	free(buffer);
 	free(cmpbuf);
-	return OK;
+	return ret;
+
+errout_with_fd:
+	close(fd);
+	free(buffer);
+	free(cmpbuf);
+	return ret;
 }
 
 /****************************************************************************
