@@ -77,12 +77,16 @@ static int hash_function(int key)
 }
 
 // Function to insert a pair into the hash table
-static void insert_pair(hashtable_t* table, int key, pair_t value)
+static int insert_pair(hashtable_t* table, int key, pair_t value)
 {
 	int index = hash_function(key);
 	node_t* node = create_node(value);
+	if (node == NULL) {
+		return ERROR;
+	}
 	node->next = table->buckets[index];
 	table->buckets[index] = node;
+	return OK;
 }
 
 // Function to retrieve the vector of pairs for a given key
@@ -142,7 +146,11 @@ static void putarea(int x1, int x2, int y1, int y2)
 	char port[20] = { '\0' };
 	int fd = 0;
 	int p = 0;
-	sprintf(port, LCD_DEV_PATH, p);
+	int ret = snprintf(port, sizeof(port), LCD_DEV_PATH, p);
+	if (ret < 0 || (size_t)ret >= sizeof(port)) {
+		printf("ERROR: Failed to format lcd port\n");
+		return;
+	}
 	fd = open(port, O_RDWR | O_SYNC, 0666);
 	if (fd < 0) {
 		printf("ERROR: Failed to open lcd port : %s error:%d\n", port, fd);
@@ -265,16 +273,18 @@ static void touch_test(void)
 			if (ret != ERROR) {
 				for (int i = 0; i < buf.npoints; i++) {
 					if (buf.point[i].flags == TOUCH_DOWN) {
-						insert_pair(&g_table, buf.point[i].id, create_pair(buf.point[i].x, buf.point[i].y));
-						draw_circle(buf.point[i].x, buf.point[i].y, 1);
-						putarea(0, yres - 1, 0, xres - 1);
+						if (insert_pair(&g_table, buf.point[i].id, create_pair(buf.point[i].x, buf.point[i].y)) == OK) {
+							draw_circle(buf.point[i].x, buf.point[i].y, 1);
+							putarea(0, yres - 1, 0, xres - 1);
+						}
 					} else if (buf.point[i].flags == TOUCH_MOVE) {
 						if (cnt == 0) {
 							if (!find_pair_in_range(&g_table, buf.point[i].id, buf.point[i].x, buf.point[i].y)) {
-								insert_pair(&g_table, buf.point[i].id, create_pair(buf.point[i].x, buf.point[i].y));
-								draw_circle(buf.point[i].x, buf.point[i].y, 1);
-								putarea(0, yres - 1, 0, xres - 1);
-								cnt++;
+								if (insert_pair(&g_table, buf.point[i].id, create_pair(buf.point[i].x, buf.point[i].y)) == OK) {
+									draw_circle(buf.point[i].x, buf.point[i].y, 1);
+									putarea(0, yres - 1, 0, xres - 1);
+									cnt++;
+								}
 							}
 						} else if (cnt < CONFIG_TOUCH_HOLD_EVENT_SKIP) {
 							cnt++;
@@ -312,13 +322,16 @@ static void touch_test(void)
 static int touch_visual_test_start(void)
 {
 #if defined(CONFIG_TOUCH_POLL)
+	g_terminated = false;
 	int touch = task_create("touch", SCHED_PRIORITY_DEFAULT, 8096, (main_t)touch_test, NULL);
 	if (touch < 0) {
 		printf("Error: Failed to create touch reader, error : %d\n", get_errno());
 		return ERROR;
 	}
-	g_terminated = false;
 	return OK;
+#else
+	printf("Error: Touch poll is not enabled\n");
+	return ERROR;
 #endif
 }
 
@@ -358,14 +371,22 @@ int touch_visual_test_main(int argc, char *argv[])
 			int fd = 0;
 			int p = 0;
 			char port[20] = { '\0' };
-			sprintf(port, LCD_DEV_PATH, p);
+			int ret = snprintf(port, sizeof(port), LCD_DEV_PATH, p);
+			if (ret < 0 || (size_t)ret >= sizeof(port)) {
+				printf("ERROR: Failed to format lcd port\n");
+				return ERROR;
+			}
 			fd = open(port, O_RDWR | O_SYNC, 0666);
 			if (fd < 0) {
 				printf("ERROR: Failed to open lcd port : %s error:%d\n", port, fd);
 				return ERROR;
 			}
 			struct fb_videoinfo_s vinfo;
-			ioctl(fd, LCDDEVIO_GETVIDEOINFO, (unsigned long)(uintptr_t)&vinfo);
+			if (ioctl(fd, LCDDEVIO_GETVIDEOINFO, (unsigned long)(uintptr_t)&vinfo) < 0) {
+				printf("ERROR: Failed to get video info, errno : %d\n", get_errno());
+				close(fd);
+				return ERROR;
+			}
 			xres = vinfo.xres;
 			yres = vinfo.yres;
 			close(fd);
@@ -375,5 +396,7 @@ int touch_visual_test_main(int argc, char *argv[])
 			return touch_visual_test_stop();
 		}
 	}
+	show_usage();
+	return ERROR;
 }
 

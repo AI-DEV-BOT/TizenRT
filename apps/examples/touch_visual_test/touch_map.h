@@ -47,7 +47,7 @@ static node_t* create_node(pair_t);
 
 static int hash_function(int);
 
-static void insert_pair(hashtable_t*, int, pair_t);
+static int insert_pair(hashtable_t*, int, pair_t);
 
 static node_t* get_pairs(hashtable_t*, int);
 
