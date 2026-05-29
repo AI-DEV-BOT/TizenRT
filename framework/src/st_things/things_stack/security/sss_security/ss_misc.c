@@ -78,6 +78,11 @@ static int get_crt_subject_uuid(unsigned char *uuid, unsigned int *uuid_len,
 	mbedtls_x509_crt crt;
 	mbedtls_x509_crt *t_crt;
 
+	if (uuid == NULL || uuid_len == NULL) {
+		return -1;
+	}
+	*uuid_len = 0;
+
 	mbedtls_x509_crt_init(&crt);
 
 	r = parse_crt_chain(&crt, buf, buf_len);
@@ -106,6 +111,9 @@ static int get_crt_subject_uuid(unsigned char *uuid, unsigned int *uuid_len,
 	p1++;
 
 	p2 = (char *)strchr((const char *)subname, ')');
+	if (p2 == NULL || p2 <= p1) {
+		goto exit;
+	}
 
 	len = p2 - p1;
 
@@ -127,44 +135,37 @@ exit:
 int get_artik_crt_uuid(unsigned char *uuid, unsigned int *uuid_len)
 {
 	int r;
-	unsigned char *buf = NULL;
-	unsigned int buf_len = SEE_MAX_BUF_SIZE;
+	security_data data = {NULL, 0};
 
-	buf = (unsigned char *)malloc(SEE_MAX_BUF_SIZE);
-	if (buf == NULL) {
+	if (uuid == NULL || uuid_len == NULL) {
 		return -1;
 	}
+	*uuid_len = 0;
 
-	security_handle hnd;
+	security_handle hnd = NULL;
 	security_error err = security_init(&hnd);
 	if (err != SECURITY_OK) {
 		printf("Write SS fail %d\n", err);
-		free(buf);
 		return -1;
 	}
 	char auth_name[7] = {0,};
 	snprintf(auth_name, 7, "ss/%d", ST_FACTORYKEY_ARTIK_CERT);
 
-	security_data data = {buf, buf_len};
-
 	err = auth_get_certificate(hnd, auth_name, &data);
 	if (err != SECURITY_OK) {
-		free(buf);
 		security_deinit(hnd);
 		return -1;
 	}
 	security_deinit(hnd);
 
-	r = get_crt_subject_uuid(uuid, uuid_len, buf, buf_len);
+	r = get_crt_subject_uuid(uuid, uuid_len, data.data, data.length);
 	if (r) {
 		printf("Fail to get subject uuid %d\n", r);
 		goto exit;
 	}
 
 exit:
-	if (buf) {
-		free(buf);
-	}
+	(void)security_free_data(&data);
 
 	return r;
 }
