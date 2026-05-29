@@ -81,6 +81,7 @@
 #define AIO_NXFRS          3
 
 #define AIO_FILEPATH CONFIG_EXAMPLES_KERNEL_SAMPLE_AIOPATH "/aio_test.dat"
+#define AIO_FILEMODE       0666
 
 /****************************************************************************
  * Private Data
@@ -293,7 +294,7 @@ void aio_test(void)
 	/* Case 1: Poll for transfer complete */
 
 	printf("AIO test case 1: Poll for transfer complete\n");
-	g_fildes = open(AIO_FILEPATH, O_RDWR | O_CREAT | O_TRUNC);
+	g_fildes = open(AIO_FILEPATH, O_RDWR | O_CREAT | O_TRUNC, AIO_FILEMODE);
 	if (g_fildes < 0) {
 		printf("aio_test: ERROR: Failed to open %s: %d\n", AIO_FILEPATH, errno);
 		goto errout_with_procmask;
@@ -323,7 +324,7 @@ void aio_test(void)
 	usleep(500 * 1000);
 
 	printf("AIO test case 2: Use LIO_WAIT for transfer complete\n");
-	g_fildes = open(AIO_FILEPATH, O_RDWR | O_CREAT | O_TRUNC);
+	g_fildes = open(AIO_FILEPATH, O_RDWR | O_CREAT | O_TRUNC, AIO_FILEMODE);
 	if (g_fildes < 0) {
 		printf("aio_test: ERROR: Failed to open %s: %d\n", AIO_FILEPATH, errno);
 		goto errout_with_procmask;
@@ -354,7 +355,7 @@ void aio_test(void)
 	usleep(500 * 1000);
 
 	printf("AIO test case 3: Use aio_suspend for transfer complete\n");
-	g_fildes = open(AIO_FILEPATH, O_RDWR | O_CREAT | O_TRUNC);
+	g_fildes = open(AIO_FILEPATH, O_RDWR | O_CREAT | O_TRUNC, AIO_FILEMODE);
 	if (g_fildes < 0) {
 		printf("aio_test: ERROR: Failed to open %s: %d\n", AIO_FILEPATH, errno);
 		goto errout_with_procmask;
@@ -407,7 +408,7 @@ void aio_test(void)
 	usleep(500 * 1000);
 
 	printf("AIO test case 4: Use individual signals for transfer complete\n");
-	g_fildes = open(AIO_FILEPATH, O_RDWR | O_CREAT | O_TRUNC);
+	g_fildes = open(AIO_FILEPATH, O_RDWR | O_CREAT | O_TRUNC, AIO_FILEMODE);
 	if (g_fildes < 0) {
 		printf("aio_test: ERROR: Failed to open %s: %d\n", AIO_FILEPATH, errno);
 		goto errout_with_procmask;
@@ -454,7 +455,7 @@ void aio_test(void)
 	usleep(500 * 1000);
 
 	printf("AIO test case 5: Use list complete signal for transfer complete\n");
-	g_fildes = open(AIO_FILEPATH, O_RDWR | O_CREAT | O_TRUNC);
+	g_fildes = open(AIO_FILEPATH, O_RDWR | O_CREAT | O_TRUNC, AIO_FILEMODE);
 	if (g_fildes < 0) {
 		printf("aio_test: ERROR: Failed to open %s: %d\n", AIO_FILEPATH, errno);
 		goto errout_with_procmask;
@@ -503,7 +504,7 @@ void aio_test(void)
 	usleep(500 * 1000);
 
 	printf("AIO test case 6: Cancel I/O by AIO control block\n");
-	g_fildes = open(AIO_FILEPATH, O_RDWR | O_CREAT | O_TRUNC);
+	g_fildes = open(AIO_FILEPATH, O_RDWR | O_CREAT | O_TRUNC, AIO_FILEMODE);
 	if (g_fildes < 0) {
 		printf("aio_test: ERROR: Failed to open %s: %d\n", AIO_FILEPATH, errno);
 		goto errout_with_procmask;
@@ -541,7 +542,7 @@ void aio_test(void)
 	usleep(500 * 1000);
 
 	printf("AIO test case 7:Cancel I/O by file descriptor\n");
-	g_fildes = open(AIO_FILEPATH, O_RDWR | O_CREAT | O_TRUNC);
+	g_fildes = open(AIO_FILEPATH, O_RDWR | O_CREAT | O_TRUNC, AIO_FILEMODE);
 	if (g_fildes < 0) {
 		printf("aio_test: ERROR: Failed to open %s: %d\n", AIO_FILEPATH, errno);
 		goto errout_with_procmask;
@@ -566,6 +567,9 @@ void aio_test(void)
 		usleep(500 * 1000);
 		ret = check_done();
 	} while (ret < 0);
+
+	close(g_fildes);
+	g_fildes = -1;
 
 	(void)sigprocmask(SIG_SETMASK, &oset, NULL);
 	printf("aio_test: Test completed successfully\n");
