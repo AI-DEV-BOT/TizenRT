@@ -26,6 +26,7 @@
 #include <tinyara/config.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <fcntl.h>
 #include <errno.h>
 #include <termios.h>
@@ -53,6 +54,7 @@
 #define TEST_FILE_LEN		500
 #define TEST_FILE_STR		"abcdefghijklmnopqrstuvwxyz"
 #define TEST_FILE_STR_LEN	26
+#define TEST_FILE_MODE		0666
 
 #define HANDSHAKE_INTERVAL	100		/* msecs */
 
@@ -170,7 +172,7 @@ static void run_background_fs_ops(void)
 		}
 		usleep(10);
 
-		int fd = open(TEST_FILE_PATH, O_RDWR | O_CREAT);
+		int fd = open(TEST_FILE_PATH, O_RDWR | O_CREAT | O_TRUNC, TEST_FILE_MODE);
 
 		if (fd < 0){
 			printf("FAIL to create test file %s\n", TEST_FILE_PATH);
@@ -184,18 +186,28 @@ static void run_background_fs_ops(void)
 			if (cnt < 0) {
 				printf("FAIL to write %d bytes to test file %s\n", TEST_FILE_STR_LEN, TEST_FILE_PATH);
 				break;
+			} else if (cnt == 0) {
+				printf("No data written to test file %s\n", TEST_FILE_PATH);
+				break;
 			}
 			total += cnt;
 		}
 		usleep(10);
 
-		lseek(fd, 0, SEEK_SET);
+		if (lseek(fd, 0, SEEK_SET) < 0) {
+			printf("FAIL to seek test file %s\n", TEST_FILE_PATH);
+			close(fd);
+			continue;
+		}
 		usleep(10);
 
 		while (total > 0) {
 			cnt = read(fd, buf, TEST_FILE_STR_LEN);
 			if (cnt < 0) {
 				printf("FAIL to read %d bytes from test file %s\n", TEST_FILE_STR_LEN, TEST_FILE_PATH);
+				break;
+			} else if (cnt == 0) {
+				printf("No data read from test file %s\n", TEST_FILE_PATH);
 				break;
 			}
 			total -= cnt;
@@ -251,9 +263,13 @@ int uart_hw_test_main(int argc, char **argv)
 
 	printf("Enter UART port number\n");
 	p = getchar();
-	p = atoi((const char *)&p);
+	if (p < '0' || p > '9') {
+		printf("Invalid UART port number\n");
+		return -1;
+	}
+	p -= '0';
 
-	sprintf(port, UART_DEV_PATH, p);
+	snprintf(port, sizeof(port), UART_DEV_PATH, p);
 	fd = open(port, O_RDWR | O_SYNC, 0666);
 	if (fd < 0) {
 		printf("ERROR: Failed to open UART port : %s\n", port);
