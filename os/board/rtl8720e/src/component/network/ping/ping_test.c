@@ -24,6 +24,25 @@ unsigned char  *reply_buf = NULL;
 int ping_socket;
 
 
+static char *ping_dup_host(const char *host)
+{
+	size_t len;
+	char *copy;
+
+	if (host == NULL) {
+		return NULL;
+	}
+
+	len = strlen(host) + 1;
+	copy = pvPortMalloc(len);
+	if (copy == NULL) {
+		return NULL;
+	}
+
+	memcpy(copy, host, len);
+	return copy;
+}
+
 static void generate_ping_echo(unsigned char *buf, int size)
 {
 	int i;
@@ -75,14 +94,13 @@ void ping_test(void *param)
 	ping_buf = pvPortMalloc(ping_size);
 	if (NULL == ping_buf) {
 		printf("\n\r[ERROR] %s: Allocate ping_buf failed\n", __func__);
-		return;
+		goto Exit;
 	}
 
 	reply_size = ping_size + IP_HLEN;
 
 	reply_buf = pvPortMalloc(reply_size);
 	if (NULL == reply_buf) {
-		vPortFree(ping_buf);
 		printf("\n\r[ERROR] %s: Allocate reply_buf failed\n", __func__);
 		goto Exit;
 	}
@@ -208,9 +226,11 @@ void do_ping_call(char *ip, int loop, int count)
 	infinite_loop = loop;
 	ping_count = count;
 	char *host;
-	host = pvPortMalloc(strlen(ip) + 1);
-	memset(host, 0, (strlen(ip) + 1));
-	memcpy(host, ip, strlen(ip));
+	host = ping_dup_host(ip);
+	if (host == NULL) {
+		printf("\n\r[ERROR] %s: Allocate host failed\n", __func__);
+		return;
+	}
 	ping_test(host);
 }
 
@@ -223,8 +243,7 @@ int get_ping_report(int *ping_lost)
 void cmd_ping(int argc, char **argv)
 {
 	int argv_count = 2;
-	int argv_count_len = 0;
-	char *host;
+	char *host = NULL;
 
 	g_ping_terminate = 0;
 	ping_interface = 255;
@@ -256,10 +275,11 @@ void cmd_ping(int argc, char **argv)
 					ping_interval = 1;
 					ping_call     = 0;
 					ping_seq      = 0;
-					argv_count_len = strlen(argv[argv_count - 1]);
-					host = pvPortMalloc(argv_count_len + 1);
-					memset(host, 0, (argv_count_len + 1));
-					strncpy(host, argv[argv_count - 1], argv_count_len);
+					host = ping_dup_host(argv[argv_count - 1]);
+					if (host == NULL) {
+						printf("\n\r Ping ERROR: Allocate host failed.");
+						return;
+					}
 					argv_count++;
 				}
 			}
@@ -295,12 +315,16 @@ void cmd_ping(int argc, char **argv)
 		if (xTaskCreate(ping_test, (char const *)((const signed char *)"ping_test"), STACKSIZE, host, tskIDLE_PRIORITY + 1 + PRIORITIE_OFFSET,
 						&g_ping_task) != pdPASS) {
 			printf("\n\r Ping ERROR: Create ping task failed.");
+			vPortFree(host);
 		}
 	}
 
 	return;
 
 Exit:
+	if (host) {
+		vPortFree(host);
+	}
 	printf("\n\r[ATWI] Usage: ATWI=[host],[options]\n");
 	printf("\n\r       stop      Terminate ping \n");
 	printf("  \r     -t    #   Ping the specified host until stopped\n");
@@ -321,13 +345,14 @@ void do_ping_test(char *ip, int size, int count, int interval)
 	}
 
 	if (ip == NULL) {
-		host = pvPortMalloc(strlen(PING_IP) + 1);
-		memset(host, 0, (strlen(PING_IP) + 1));
-		strncpy(host, PING_IP, (strlen(PING_IP) + 1));
+		host = ping_dup_host(PING_IP);
 	} else {
-		host = pvPortMalloc(strlen(ip) + 1);
-		memset(host, 0, (strlen(ip) + 1));
-		strncpy(host, ip, (strlen(PING_IP) + 1));
+		host = ping_dup_host(ip);
+	}
+
+	if (host == NULL) {
+		printf("\n\r%s Allocate host failed", __FUNCTION__);
+		return;
 	}
 
 	ping_call = 0;
@@ -345,5 +370,6 @@ void do_ping_test(char *ip, int size, int count, int interval)
 
 	if (xTaskCreate(ping_test, (char const *)((const signed char *)"ping_test"), STACKSIZE, host, tskIDLE_PRIORITY + 1, NULL) != pdPASS) {
 		printf("\n\r%s xTaskCreate failed", __FUNCTION__);
+		vPortFree(host);
 	}
 }
