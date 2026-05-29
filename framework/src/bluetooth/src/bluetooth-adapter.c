@@ -982,6 +982,8 @@ static int __bt_convert_string_to_uuid(const char *string,
 	if (strlen(string) == 4)  { /* 16 bit uuid */
 		unsigned short val;
 		data = calloc(1, sizeof(char) * 2);
+		if (data == NULL)
+			return BT_ERROR_OUT_OF_MEMORY;
 
 		val = (unsigned short)strtoul(string, NULL, 16);
 		val = htons(val);
@@ -998,6 +1000,8 @@ static int __bt_convert_string_to_uuid(const char *string,
 		char str_ptr[37] = { 0 };
 		char *ptr[7];
 		char *next_ptr;
+		char val4_str[9] = { 0 };
+		char val5_str[5] = { 0 };
 		int idx = 0;
 
 		unsigned int val0, val4;
@@ -1016,29 +1020,25 @@ static int __bt_convert_string_to_uuid(const char *string,
 				break;
 		}
 
-		/* ptr[4] contain "08x" and "04hx" */
-		ptr[5] = calloc(1, sizeof(char) * 8);
-		if (ptr[5] == NULL) {
+		if (ptr[0] == NULL || strlen(ptr[0]) != 8 ||
+			ptr[1] == NULL || strlen(ptr[1]) != 4 ||
+			ptr[2] == NULL || strlen(ptr[2]) != 4 ||
+			ptr[3] == NULL || strlen(ptr[3]) != 4 ||
+			ptr[4] == NULL || strlen(ptr[4]) != 12) {
 			free(data);
-			return BT_ERROR_OUT_OF_MEMORY;
+			return BT_ERROR_INVALID_PARAMETER;
 		}
 
-		ptr[6] = calloc(1, sizeof(char) * 4);
-		if (ptr[6] == NULL) {
-			free(data);
-			free(ptr[5]);
-			return BT_ERROR_OUT_OF_MEMORY;
-		}
-
-		strncpy(ptr[5], ptr[4], 8);
-		strncpy(ptr[6], ptr[4] + 8, 4);
+		/* ptr[4] contains "%08x%04hx". */
+		memcpy(val4_str, ptr[4], sizeof(val4_str) - 1);
+		memcpy(val5_str, ptr[4] + sizeof(val4_str) - 1, sizeof(val5_str) - 1);
 
 		val0 = (unsigned int)strtoul(ptr[0], NULL, 16);
 		val1 = (unsigned short)strtoul(ptr[1], NULL, 16);
 		val2 = (unsigned short)strtoul(ptr[2], NULL, 16);
 		val3 = (unsigned short)strtoul(ptr[3], NULL, 16);
-		val4 = (unsigned int)strtoul(ptr[5], NULL, 16);
-		val5 = (unsigned short)strtoul(ptr[6], NULL, 16);
+		val4 = (unsigned int)strtoul(val4_str, NULL, 16);
+		val5 = (unsigned short)strtoul(val5_str, NULL, 16);
 
 		val0 = htonl(val0);
 		val1 = htons(val1);
@@ -1058,11 +1058,6 @@ static int __bt_convert_string_to_uuid(const char *string,
 
 		*uuid = data;
 		*bit = 128;
-
-		if (ptr[5])
-			free(ptr[5]);
-		if (ptr[6])
-			free(ptr[6]);
 	} else {
 		BT_ERR("Invalid UUID");
 		return BT_ERROR_INVALID_PARAMETER;
