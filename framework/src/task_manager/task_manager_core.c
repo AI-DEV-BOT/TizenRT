@@ -459,6 +459,7 @@ void taskmgr_update_stop_status(int signo, siginfo_t *data)
 static int taskmgr_stop(int handle, int caller_pid)
 {
 	int ret;
+	int state;
 	union sigval msg;
 	tm_termination_info_t *cb_info;
 
@@ -466,9 +467,9 @@ static int taskmgr_stop(int handle, int caller_pid)
 		return TM_INVALID_PARAM;
 	}
 
-	ret = taskmgr_get_task_state(handle);
-	if (ret == TM_APP_STATE_UNREGISTERED || ret == TM_APP_STATE_STOP || ret == TM_APP_STATE_CANCELLING) {
-		return -ret;
+	state = taskmgr_get_task_state(handle);
+	if (state == TM_APP_STATE_UNREGISTERED || state == TM_APP_STATE_STOP || state == TM_APP_STATE_CANCELLING) {
+		return -state;
 	}
 
 	if (!taskmgr_is_permitted(handle, caller_pid)) {
@@ -490,6 +491,8 @@ static int taskmgr_stop(int handle, int caller_pid)
 		ret = sigqueue(TM_PID(handle), SIGTM_TERMINATION, msg);
 		if (ret != OK) {
 			tmdbg("Fail to send signal, errno : %d\n", errno);
+			TM_FREE(cb_info);
+			TM_STATUS(handle) = state;
 			return TM_OPERATION_FAIL;
 		}
 	} else {
@@ -503,6 +506,7 @@ static int taskmgr_stop(int handle, int caller_pid)
 #endif
 		if (ret != OK) {
 			tmdbg("Fail to delete the task\n");
+			TM_STATUS(handle) = state;
 			return TM_OPERATION_FAIL;
 		}
 		/* task or pthread terminated well */
