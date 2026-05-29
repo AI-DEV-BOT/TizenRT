@@ -975,8 +975,8 @@ int bledev_handle(struct bledev *dev, lwnl_req cmd, void *data, uint32_t data_le
 			return TRBLE_INVALID_ARGS;
 		}
 		uint8_t param_type = *(uint8_t *)param.param[0];
-		uint16_t cid = *(uint8_t *)param.param[1];
-		uint16_t *value = (uint8_t *)param.param[2];
+		uint16_t cid = *(uint16_t *)param.param[1];
+		uint16_t *value = (uint16_t *)param.param[2];
 		TRBLE_DRV_CALL(ret, dev, coc_get_param, (dev, param_type, cid, value));
 	}
 	break;
@@ -989,8 +989,8 @@ int bledev_handle(struct bledev *dev, lwnl_req cmd, void *data, uint32_t data_le
 			return TRBLE_INVALID_ARGS;
 		}
 
-		uint16_t conn_handle = *(uint8_t *)param.param[0];
-		uint16_t le_psm = *(uint8_t *)param.param[1];
+		uint16_t conn_handle = *(uint16_t *)param.param[0];
+		uint16_t le_psm = *(uint16_t *)param.param[1];
 		TRBLE_DRV_CALL(ret, dev, coc_connect, (dev, conn_handle, le_psm));
 	}
 	break;
@@ -1014,8 +1014,8 @@ int bledev_handle(struct bledev *dev, lwnl_req cmd, void *data, uint32_t data_le
 		} else {
 			return TRBLE_INVALID_ARGS;
 		}
-		uint16_t cid = *(uint8_t *)param.param[0];
-		uint16_t len = *(uint8_t *)param.param[1];
+		uint16_t cid = *(uint16_t *)param.param[0];
+		uint16_t len = *(uint16_t *)param.param[1];
 		uint8_t *data = (uint8_t *)param.param[2];
 		TRBLE_DRV_CALL(ret, dev, coc_send_data, (dev, cid, len, data));
 	}
