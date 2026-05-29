@@ -76,6 +76,7 @@ static void utc_systemio_pwm_set_period_p(void)
 static void utc_systemio_pwm_set_period_n(void)
 {
 	TC_ASSERT_LT("iotbus_pwm_set_period", iotbus_pwm_set_period(NULL, CONFIG_SYSIO_ITC_PWM_PERIOD), 0);
+	TC_ASSERT_EQ("iotbus_pwm_set_period", iotbus_pwm_set_period(pwm, 0), IOTBUS_ERROR_INVALID_PARAMETER);
 	TC_SUCCESS_RESULT();
 }
 

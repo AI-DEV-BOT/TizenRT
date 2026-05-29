@@ -178,10 +178,9 @@ int iotbus_pwm_set_period(iotbus_pwm_context_h pwm, uint32_t period)
 	struct pwm_info_s *info;
 	struct _iotbus_pwm_s *handle;
 
-	if (!pwm || !pwm->handle) {
+	if (!pwm || !pwm->handle || period == 0 || period > IOTBUS_PWM_MAX_PERIOD) {
 		return IOTBUS_ERROR_INVALID_PARAMETER;
 	}
-	// TBD: check period is valid, get the min and max period in each board.
 
 	handle = (struct _iotbus_pwm_s *)pwm->handle;
 
@@ -291,6 +290,11 @@ int iotbus_pwm_get_period(iotbus_pwm_context_h pwm)
 	ret = ioctl(fd, PWMIOC_GETCHARACTERISTICS, (unsigned long)((uintptr_t)info));
 	if (ret < 0) {
 		ibdbg("ioctl(PWMIOC_GETCHARACTERISTICS) failed: %d\n", errno);
+		return IOTBUS_ERROR_UNKNOWN;
+	}
+
+	if (info->frequency == 0) {
+		ibdbg("invalid pwm frequency\n");
 		return IOTBUS_ERROR_UNKNOWN;
 	}
 
