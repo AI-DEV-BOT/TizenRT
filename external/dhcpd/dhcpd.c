@@ -1667,6 +1667,7 @@ static int dhcpd_start(char *intf, dhcp_sta_joined_cb dhcp_join_cb)
 	pthread_attr_t attr;
 	int status;
 	int ret;
+	size_t intf_len;
 	struct sched_param sparam;
 
 	g_dhcp_sta_joined = 0;
@@ -1677,12 +1678,16 @@ static int dhcpd_start(char *intf, dhcp_sta_joined_cb dhcp_join_cb)
 		goto err_exit;
 	}
 	/* Set network interface name for DHCPD */
-	if (intf) {
-		strncpy(DHCPD_IFNAME, intf, strlen(intf));
-	} else {
+	if (intf == NULL) {
 		printf("failed to get interface\n");
 		goto err_exit;
 	}
+	intf_len = strlen(intf);
+	if (intf_len >= sizeof(DHCPD_IFNAME)) {
+		printf("interface name is too long\n");
+		goto err_exit;
+	}
+	memcpy(DHCPD_IFNAME, intf, intf_len + 1);
 
 	status = pthread_attr_init(&attr);
 	if (status != 0) {
