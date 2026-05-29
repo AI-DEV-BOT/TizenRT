@@ -22,6 +22,7 @@
 #include <tinyara/config.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <fcntl.h>
 #include <errno.h>
 #include <unistd.h>
@@ -52,10 +53,16 @@ static int uart_tx_loop(pthread_addr_t *arg)
 {
 	int fd = 0;
 	int tx_test_count = 0;
+	int ret;
+	ssize_t write_size;
 	char port[UART_DEV_PATH_MAX_LEN] = {'\0'};
 	int port_num = (int)arg;
 
-	snprintf(port, UART_DEV_PATH_MAX_LEN, UART_DEV_PATH, port_num);
+	ret = snprintf(port, UART_DEV_PATH_MAX_LEN, UART_DEV_PATH, port_num);
+	if (ret < 0 || ret >= UART_DEV_PATH_MAX_LEN) {
+		printf("ERROR: Failed to format Tx UART port\n");
+		return -1;
+	}
 
 	printf("UART TX THREAD START [Port: %s]\n", port);
 
@@ -70,8 +77,18 @@ static int uart_tx_loop(pthread_addr_t *arg)
 		usleep(200*1000);
 
 		char test_data[TEST_STR_LEN] = TEST_STR;
-		write(fd, (void *)test_data, TEST_STR_LEN);
-		printf("SEND UART(%d): %s\n", tx_test_count, TEST_STR, TEST_STR_LEN);
+		write_size = write(fd, (void *)test_data, TEST_STR_LEN);
+		if (write_size < 0) {
+			printf("ERROR: Failed to write Tx UART(%d):\n", get_errno());
+			close(fd);
+			return -1;
+		}
+		if (write_size != TEST_STR_LEN) {
+			printf("ERROR: Incomplete Tx UART write(%d/%d):\n", (int)write_size, TEST_STR_LEN);
+			close(fd);
+			return -1;
+		}
+		printf("SEND UART(%d): %s\n", tx_test_count, TEST_STR);
 	}
 
 	close(fd);
@@ -88,8 +105,13 @@ static int uart_rx_loop(pthread_addr_t *arg)
 	int rx_test_count = 0;
 	char read_buf[TEST_STR_LEN];
 	int port_num = (int)arg;
+	int ret;
 
-	snprintf(port, UART_DEV_PATH_MAX_LEN, UART_DEV_PATH, port_num);
+	ret = snprintf(port, UART_DEV_PATH_MAX_LEN, UART_DEV_PATH, port_num);
+	if (ret < 0 || ret >= UART_DEV_PATH_MAX_LEN) {
+		printf("ERROR: Failed to format Rx UART port\n");
+		return -1;
+	}
 
 	printf("UART RX THREAD START [Port: %s]\n", port);
 
@@ -104,7 +126,7 @@ static int uart_rx_loop(pthread_addr_t *arg)
 		read_ptr = (char *)&read_buf;
 		remain_size = TEST_STR_LEN;
 
-		while (0 < remain_size) {
+		while (is_running && 0 < remain_size) {
 
 #ifndef CONFIG_DISABLE_POLL
 			struct pollfd fds[1];
@@ -117,12 +139,23 @@ static int uart_rx_loop(pthread_addr_t *arg)
 			}
 			if (!(fds[0].revents & POLLIN)) {
 				printf("RESULT(%d): FAILED (Timeout)\n", rx_test_count);
-				continue;
+				break;
 			}
 #endif
 			ret_size = read(fd, (void *)read_ptr, remain_size);
+			if (ret_size <= 0) {
+				printf("ERROR: Failed to read Rx UART(%d):\n", get_errno());
+				close(fd);
+				return -1;
+			}
 			remain_size -= ret_size;
 			read_ptr += ret_size;
+		}
+		if (!is_running) {
+			break;
+		}
+		if (remain_size > 0) {
+			continue;
 		}
 		printf("RECEIVE(%d): %s\n", rx_test_count, read_buf);
 		if (strncmp(read_buf, TEST_STR, TEST_STR_LEN) == 0) {
@@ -164,14 +197,17 @@ static int uart_loopback_task(int argc, char *argv[])
 
 	printf("######################### UART loopback test START #########################\n");
 
-	if (pthread_create(&rx_tid, NULL, (pthread_startroutine_t)uart_rx_loop, (void *)port_num) < 0) {
-		printf("Fail to create rx pthread(%d):\n", get_errno());
+	ret = pthread_create(&rx_tid, NULL, (pthread_startroutine_t)uart_rx_loop, (void *)port_num);
+	if (ret != 0) {
+		printf("Fail to create rx pthread(%d):\n", ret);
 		return -1;
 	}
 	(void)pthread_setname_np(rx_tid, "uart_loopback_rx");
 
-	if (pthread_create(&tx_tid, NULL, (pthread_startroutine_t)uart_tx_loop, (void *)port_num) < 0) {
-		printf("Fail to create tx pthread(%d):\n", get_errno());
+	ret = pthread_create(&tx_tid, NULL, (pthread_startroutine_t)uart_tx_loop, (void *)port_num);
+	if (ret != 0) {
+		printf("Fail to create tx pthread(%d):\n", ret);
+		is_running = false;
 		pthread_cancel(rx_tid);
 		return -1;
 	}
