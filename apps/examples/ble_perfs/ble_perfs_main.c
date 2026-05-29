@@ -23,6 +23,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/time.h>
 #include <tinyara/timer.h>
 #include <wifi_manager/wifi_manager.h>
 #include <ble_manager/ble_manager.h>
@@ -43,7 +44,7 @@
 #define BLE_APP_HANDLE_CHAR_RMC_SYNC (0x0078)
 #define BLE_MAX_MTU 240
 #define MAX_PACKET_COUNT 100
-#define MAX_PACKET_SIZE BLE_MAX_MTU - 3; // 237 bytes
+#define MAX_PACKET_SIZE (BLE_MAX_MTU - 3) // 237 bytes
 #define FIRST_PACKET 11
 #define NEXT_PACKET 55
 #define LAST_PACKET 99
@@ -158,6 +159,11 @@ static int perfs_ble_get_result(void)
 	double total_time = 0;
 	double speed = 0;
 
+	if (g_perf_data.packet_count <= 0 || g_perf_data.packet_size <= 0) {
+		BLE_LOGD("No performance data is available\n");
+		return -1;
+	}
+
 	BLE_LOGD( "======== Bandwidth Analysis =================\n");
         BLE_LOGD( "start time: %ld sec %ld usec \n", g_perf_data.start_time.tv_sec, g_perf_data.start_time.tv_usec);
         BLE_LOGD( "end time: %ld sec %ld usec \n", g_perf_data.end_time.tv_sec, g_perf_data.end_time.tv_usec);
@@ -172,13 +178,18 @@ static int perfs_ble_get_result(void)
         BLE_LOGD( "diff time: %ld sec %ld usec \n", diff_time.tv_sec, diff_time.tv_usec);
 	
 	total_time = diff_time.tv_sec + (double)diff_time.tv_usec / 1000000;
+	if (total_time <= 0) {
+		BLE_LOGD("Invalid elapsed time for performance data\n");
+		return -1;
+	}
+
 	speed = g_perf_data.packet_size * g_perf_data.packet_count * 8 / total_time;
 
 	BLE_LOGD( "=================================================\n");
 	BLE_LOGD( "Packet Count  : % d \n", g_perf_data.packet_count);
 	BLE_LOGD( "Packet Size   : % d byte\n", g_perf_data.packet_size);
 	BLE_LOGD( "Total time    : %.2lf ms \n", total_time * 1000);
-	BLE_LOGD( "data received : %ld byte \n", g_perf_data.packet_size * g_perf_data.packet_count);
+	BLE_LOGD( "data received : %ld byte \n", (long)g_perf_data.packet_size * g_perf_data.packet_count);
 	BLE_LOGD( "Bandwidth     : %.2lf Kbps \n", speed / 1024);
 	BLE_LOGD( "=================================================\n");
 	
@@ -191,9 +202,19 @@ static void ble_peri_cb_charact_rmc_sync(ble_server_attr_cb_type_e type, ble_con
 	ble_data blue_data = { buf, sizeof(buf) };
 	struct perfs_data_t *p_data = (struct perfs_data_t *)arg;
 
+	if (p_data == NULL) {
+		BLE_LOGD("[RMC_SYNC] callback data is NULL\n");
+		return;
+	}
+
 	ble_result_e ret = ble_server_attr_get_data(attr_handle, &blue_data);
 	if (ret != BLE_MANAGER_SUCCESS) {
 		BLE_LOGD( "[RMC_SYNC] Fail to get attr data\n");
+		return;
+	}
+
+	if (blue_data.length == 0 || blue_data.length > sizeof(buf)) {
+		BLE_LOGD("[RMC_SYNC] Invalid attr data length\n");
 		return;
 	}
 
@@ -207,7 +228,7 @@ static void ble_peri_cb_charact_rmc_sync(ble_server_attr_cb_type_e type, ble_con
 	p_data->packet_count ++;
 
 	if (type == BLE_SERVER_ATTR_CB_WRITING_NO_RSP || type == BLE_SERVER_ATTR_CB_WRITING) {
-		if (blue_data.data[0] == blue_data.data[p_data->packet_size - 1]) {
+		if (blue_data.data[0] == blue_data.data[blue_data.length - 1]) {
 			BLE_LOGD( "[WRITE] Success [%d] : %d \n" , blue_data.length, p_data->packet_count);
 		} else {
 			BLE_LOGD( "[WRITE] Fail [%d] : %d \n" , blue_data.length, p_data->packet_count);
@@ -320,6 +341,7 @@ static int perfs_ble_server_init(void)
 			BLE_LOGD( "ble init is already done \n");
 		} 
 		BLE_LOGD( "Fail to init ble manager \n");
+		wifi_manager_deinit();
 		return -1;
 	}
 
@@ -455,5 +477,5 @@ int ble_perfs_main(int argc, char *argv[])
 		perfs_ble_usage();
 	}
 
-	return 0;
+	return rc;
 }
