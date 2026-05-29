@@ -718,6 +718,7 @@ int websocket_main(int argc, char *argv[])
 #endif
 {
 	int status;
+	int attr_initialized = 0;
 	pthread_attr_t attr;
 	pthread_t tid;
 	struct options_s *input = NULL;
@@ -726,13 +727,11 @@ int websocket_main(int argc, char *argv[])
 	}
 
 	/* Parsing input parameters*/
-	input = (struct options_s *)malloc(sizeof(struct options_s));
+	input = (struct options_s *)calloc(1, sizeof(struct options_s));
 	if (!input) {
 		printf("memory alloc error\n");
 		return -1;
 	}
-	memset(input->server_ip, 0, 20);
-	memset(input->path, 0, 32);
 
 	if (strncmp(argv[1], "server", strlen("server") + 1) == 0) {
 		if (argc != 3) {
@@ -767,9 +766,17 @@ int websocket_main(int argc, char *argv[])
 		printf("fail to init thread\n");
 		goto error_with_function_failure;
 	}
+	attr_initialized = 1;
 
-	pthread_attr_setstacksize(&attr, WEBSOCKET_EXAMPLE_STACKSIZE);
-	pthread_attr_setschedpolicy(&attr, WEBSOCKET_SCHED_POLICY);
+	if ((status = pthread_attr_setstacksize(&attr, WEBSOCKET_EXAMPLE_STACKSIZE)) != 0) {
+		printf("fail to set thread stack size\n");
+		goto error_with_function_failure;
+	}
+
+	if ((status = pthread_attr_setschedpolicy(&attr, WEBSOCKET_SCHED_POLICY)) != 0) {
+		printf("fail to set thread policy\n");
+		goto error_with_function_failure;
+	}
 
 	if (memcmp(argv[1], "client", strlen("client")) == 0 && argc == 8) {
 		if ((status = pthread_create(&tid, &attr, (pthread_startroutine_t)websocket_client, (void *)input)) != 0) {
@@ -790,6 +797,7 @@ int websocket_main(int argc, char *argv[])
 		goto error_with_function_failure;
 	}
 
+	pthread_attr_destroy(&attr);
 	/* Release the allocated memory */
 	free(input);
 
@@ -798,6 +806,9 @@ int websocket_main(int argc, char *argv[])
 error_with_input:
 	printf("%s", WEBSOCKET_USAGE);
 error_with_function_failure:
+	if (attr_initialized) {
+		pthread_attr_destroy(&attr);
+	}
 	if (input) {
 		free(input);
 	}
