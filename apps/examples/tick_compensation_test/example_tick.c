@@ -21,6 +21,8 @@
  ****************************************************************************/
 
 #include <tinyara/config.h>
+#include <errno.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <tinyara/clock.h>
@@ -51,23 +53,27 @@ int main(int argc, FAR char *argv[])
 int tick_compensation_test_main(int argc, char *argv[])
 #endif
 {
+	char *endptr;
+	long parsed_delay;
+	int delay_ms;
+	int extra_tick;
+
 	printf("=========Tick Compensation Test==========\n");
 	if (argc < 2) {
 		printf("Usage: %s <delay_ms>\n", argv[0]);
 		return -1;
 	}
 
-	int delay_ms = atoi(argv[1]);
-	if (delay_ms < 0) {
+	errno = 0;
+	parsed_delay = strtol(argv[1], &endptr, 10);
+	if (errno != 0 || endptr == argv[1] || *endptr != '\0' ||
+		parsed_delay <= 0 || parsed_delay > INT_MAX) {
 		printf("Invalid delay value. Please provide a positive integer.\n");
 		return -1;
 	}
+	delay_ms = (int)parsed_delay;
 	/* Extra tick to adjust for small tolerance in tick compensation */
-	int extra_tick = (1 + (delay_ms + 999) / 1000);
-	if (delay_ms <= 0) {
-		printf("Invalid delay value. Please provide a positive integer.\n");
-		return -1;
-	}
+	extra_tick = (int)(1 + (parsed_delay + 999) / 1000);
 
 	printf("Testing tick compensation with %d ms delay\n", delay_ms);
 	u32 time_before_enter_critical;
@@ -101,6 +107,7 @@ int tick_compensation_test_main(int argc, char *argv[])
 		printf("Tick compensation: PASS\n");
 	} else {
 		printf("Tick compensation: FAIL\n");
+		return -1;
 	}
 
 	return 0;
