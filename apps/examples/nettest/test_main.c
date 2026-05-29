@@ -176,9 +176,9 @@ END_TEST_F
 START_TEST_F(netmon_sock)
 {
 	char *str_sock = NULL;
-	int ret = netlib_netmon_sock(str_sock);
+	int ret = netlib_netmon_sock((void **)&str_sock);
 	ST_EXPECT_EQ(0, ret);
-	if (ret == 0) {
+	if (ret == 0 && str_sock != NULL) {
 		printf("%s\n", str_sock);
 		free(str_sock);
 	}

@@ -56,11 +56,18 @@
  *
  ****************************************************************************/
 
-int netlib_netmon_sock(void *arg)
+int netlib_netmon_sock(void **arg)
 {
 	int ret = ERROR;
 	struct req_lwip_data req;
-	int sockfd = socket(AF_INET, NETLIB_SOCK_IOCTL, 0);
+	int sockfd;
+
+	if (arg == NULL) {
+		return -1;
+	}
+	*arg = NULL;
+
+	sockfd = socket(AF_INET, NETLIB_SOCK_IOCTL, 0);
 	if (sockfd == -1) {
 		NET_LOGE(TAG, "socket() failed with errno: %d\n", errno);
 		return -1;
@@ -75,7 +82,10 @@ int netlib_netmon_sock(void *arg)
 		NET_LOGE(TAG, "ioctl() failed with errno: %d\n", errno);
 		return -1;
 	}
-	arg = (void *)req.msg.netmon.info;
+	ret = req.req_res;
+	if (ret == 0) {
+		*arg = (void *)req.msg.netmon.info;
+	}
 	return req.req_res;
 }
 

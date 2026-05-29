@@ -100,8 +100,8 @@ int cmd_netmon(int argc, char **argv)
 	} else if (!(strncmp(argv[1], "sock", strlen("sock") + 1))) {
 		/* Get socket information: SIOCGETSOCK */
 		char *buf = NULL;
-		ret = netlib_netmon_sock(buf);
-		if (!ret) {
+		ret = netlib_netmon_sock((void **)&buf);
+		if (!ret && buf != NULL) {
 			_print_sock(buf);
 			free(buf);
 		} else {
