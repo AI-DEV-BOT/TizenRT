@@ -75,6 +75,12 @@ static void utc_systemio_iotbus_adc_get_state_n(void)
 	TC_SUCCESS_RESULT();
 }
 
+static void utc_systemio_iotbus_adc_get_sample_n(void)
+{
+	TC_ASSERT_EQ("iotbus_adc_get_sample", iotbus_adc_get_sample(NULL, 0), IOTBUS_ERROR_INVALID_PARAMETER);
+	TC_SUCCESS_RESULT();
+}
+
 int adc_callback_flag;
 void adc_callback_event(int channel, uint32_t data)
 {
@@ -136,6 +142,7 @@ int utc_adc_main(void)
 
 	utc_systemio_iotbus_adc_get_state_p();
 	utc_systemio_iotbus_adc_get_state_n();
+	utc_systemio_iotbus_adc_get_sample_n();
 
 	utc_systemio_iotbus_adc_start_p();
 	utc_systemio_iotbus_adc_start_n();

@@ -290,6 +290,10 @@ int32_t iotbus_adc_get_sample(iotbus_adc_context_h hnd, int timeout)
 
 	struct pollfd fds[1];
 
+	if (!hnd || !hnd->handle) {
+		return IOTBUS_ERROR_INVALID_PARAMETER;
+	}
+
 	handle = (struct _iotbus_adc_s *)hnd->handle;
 
 	memset(fds, 0, sizeof(fds));
