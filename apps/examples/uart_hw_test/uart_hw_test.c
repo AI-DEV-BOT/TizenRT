@@ -26,11 +26,15 @@
 #include <tinyara/config.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <stdint.h>
+#include <string.h>
 #include <fcntl.h>
 #include <errno.h>
 #include <termios.h>
 #include <unistd.h>
 #include <sched.h>
+#include <signal.h>
+#include <pthread.h>
 #ifndef CONFIG_DISABLE_POLL
 #include <poll.h>
 #endif
@@ -146,8 +150,10 @@ static void configure_tty(int fd, int baud)
 	tcsetattr(fd, TCSANOW, &ttyio);
 }
 
-static void run_background_console_logs(void)
+static void *run_background_console_logs(void *arg)
 {
+	(void)arg;
+
 	while (1) {
 		char ch = 'a';
 		while (ch <= 'z') {
@@ -155,13 +161,17 @@ static void run_background_console_logs(void)
 			usleep(10);
 		}
 	}
+
+	return NULL;
 }
 
-static void run_background_fs_ops(void)
+static void *run_background_fs_ops(void *arg)
 {
 	struct stat st;
 	int cnt, total;
 	char buf[TEST_FILE_STR_LEN];
+
+	(void)arg;
 
 	while (1) {
 
@@ -170,7 +180,7 @@ static void run_background_fs_ops(void)
 		}
 		usleep(10);
 
-		int fd = open(TEST_FILE_PATH, O_RDWR | O_CREAT);
+		int fd = open(TEST_FILE_PATH, O_RDWR | O_CREAT | O_TRUNC, 0666);
 
 		if (fd < 0){
 			printf("FAIL to create test file %s\n", TEST_FILE_PATH);
@@ -181,7 +191,7 @@ static void run_background_fs_ops(void)
 		cnt = total = 0;
 		while (total < TEST_FILE_LEN) {
 			cnt = write(fd, TEST_FILE_STR, TEST_FILE_STR_LEN);
-			if (cnt < 0) {
+			if (cnt <= 0) {
 				printf("FAIL to write %d bytes to test file %s\n", TEST_FILE_STR_LEN, TEST_FILE_PATH);
 				break;
 			}
@@ -194,7 +204,7 @@ static void run_background_fs_ops(void)
 
 		while (total > 0) {
 			cnt = read(fd, buf, TEST_FILE_STR_LEN);
-			if (cnt < 0) {
+			if (cnt <= 0) {
 				printf("FAIL to read %d bytes from test file %s\n", TEST_FILE_STR_LEN, TEST_FILE_PATH);
 				break;
 			}
@@ -205,6 +215,8 @@ static void run_background_fs_ops(void)
 		close(fd);
 		usleep(10);
 	}
+
+	return NULL;
 }
 
 static void handshake(int fd, char c)
@@ -247,13 +259,28 @@ int uart_hw_test_main(int argc, char **argv)
 	char port[20] = {'\0'};
 	pthread_t tid;
 	pid_t t_sr, t_cl;
-	char *args[5] = {NULL, NULL, NULL, NULL, NULL};
+	char server_mode[] = "-s";
+	char client_mode[] = "-c";
+	char client_addr[] = "127.0.0.1";
+	char client_time_opt[] = "-t";
+	char client_time[] = "60";
+	char *server_args[2] = {server_mode, NULL};
+	char *client_args[5] = {client_mode, client_addr, client_time_opt, client_time, NULL};
+	int ret = 0;
 
 	printf("Enter UART port number\n");
-	p = getchar();
-	p = atoi((const char *)&p);
+	if (scanf("%d", &p) != 1 || p < 0) {
+		printf("ERROR: Invalid UART port number\n");
+		return -1;
+	}
 
-	sprintf(port, UART_DEV_PATH, p);
+	ret = snprintf(port, sizeof(port), UART_DEV_PATH, p);
+	if (ret < 0 || ret >= (int)sizeof(port)) {
+		printf("ERROR: UART port number is too long\n");
+		return -1;
+	}
+	ret = 0;
+
 	fd = open(port, O_RDWR | O_SYNC, 0666);
 	if (fd < 0) {
 		printf("ERROR: Failed to open UART port : %s\n", port);
@@ -264,26 +291,34 @@ int uart_hw_test_main(int argc, char **argv)
 	perform_uart_tests(fd);
 
 	printf("Scenario 1: Running UART test with background FS ops\n\r");
-	if (pthread_create(&tid, NULL, (pthread_startroutine_t)run_background_fs_ops, NULL) < 0) {
-		printf("Failed to create pthread for running logs\n\r");
+	ret = pthread_create(&tid, NULL, run_background_fs_ops, NULL);
+	if (ret != 0) {
+		printf("Failed to create pthread for running FS ops: %d\n\r", ret);
+		ret = -1;
 		goto fail_after_open;
 	}
-	if (pthread_detach(tid) < 0) {
-		printf("Failed to detach pthread for running logs\n\r");
+	ret = pthread_detach(tid);
+	if (ret != 0) {
+		printf("Failed to detach pthread for running FS ops: %d\n\r", ret);
 		pthread_cancel(tid);
+		ret = -1;
 		goto fail_after_open;
 	}
 	perform_uart_tests(fd);
 	pthread_cancel(tid);
 
 	printf("Scenario 2: Running UART test with background logs\n\r");
-	if (pthread_create(&tid, NULL, (pthread_startroutine_t) run_background_console_logs, NULL) < 0) {
-		printf("Failed to create pthread for running logs\n\r");
+	ret = pthread_create(&tid, NULL, run_background_console_logs, NULL);
+	if (ret != 0) {
+		printf("Failed to create pthread for running logs: %d\n\r", ret);
+		ret = -1;
 		goto fail_after_open;
 	}
-	if (pthread_detach(tid) < 0) {
-		printf("Failed to detach pthread for running logs\n\r");
+	ret = pthread_detach(tid);
+	if (ret != 0) {
+		printf("Failed to detach pthread for running logs: %d\n\r", ret);
 		pthread_cancel(tid);
+		ret = -1;
 		goto fail_after_open;
 	}
 	perform_uart_tests(fd);
@@ -292,22 +327,19 @@ int uart_hw_test_main(int argc, char **argv)
 	printf("Scenario 3: Running UART test with background iperf test\n\r");
 
 	/* Start iperf server */
-	args[0] = "-s";
-	t_sr = task_create("iperf server", 125, 4096, iperf_main, args);
+	t_sr = task_create("iperf server", 125, 4096, iperf_main, server_args);
 	if (t_sr < 0) {
 		printf("Failed to create iperf server thread\n\r");
+		ret = -1;
 		goto fail_after_open;
 	}
 
 	/* Start iperf client and transmit data to localhost for 60 secs */
-	args[0] = "-c";
-	args[1] = "127.0.0.1";
-        args[2] = "-t";
-        args[3] = "60"; 
-	t_cl = task_create("iperf client", 125, 4096, iperf_main, args);
+	t_cl = task_create("iperf client", 125, 4096, iperf_main, client_args);
 	if (t_cl < 0) {
 		printf("Failed to create iperf client thread\n\r");
 		task_delete(t_sr);
+		ret = -1;
 		goto fail_after_open;
 	}
 	perform_uart_tests(fd);
@@ -318,5 +350,5 @@ int uart_hw_test_main(int argc, char **argv)
 fail_after_open:
 	close(fd);
 	unlink(TEST_FILE_PATH);
-	return 0;
+	return ret;
 }
