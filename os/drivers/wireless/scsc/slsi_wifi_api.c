@@ -2458,25 +2458,29 @@ errout:
 static int8_t slsi_start_scan(char *input)
 {
 	int8_t result = SLSI_STATUS_ERROR;
-	int ssid_idx = 0;
+	size_t ssid_idx = 0;
 
 	if (input) {
 		char *prefix = "ssid ";
 		char ssid[SLSI_SSID_LEN * 2 + 1] = { 0, };
-		for (ssid_idx = 0; ssid_idx < strlen(input); ssid_idx++) {
-			snprintf(ssid + (ssid_idx * 2), 3, "%02X", input[ssid_idx]);
+		size_t input_len = strnlen(input, SLSI_SSID_LEN + 1);
+		if (input_len > SLSI_SSID_LEN) {
+			EPRINT("SSID length exceeds maximum\n");
+			return SLSI_STATUS_ERROR;
 		}
-		ssid[strlen(input) * 2] = '\0';
+
+		for (ssid_idx = 0; ssid_idx < input_len; ssid_idx++) {
+			snprintf(ssid + (ssid_idx * 2), 3, "%02X", (unsigned char)input[ssid_idx]);
+		}
 
 		char *order = "SCAN ";
-		char *target = (char *)kmm_malloc(strlen(prefix) + strlen(ssid) + strlen(order) + 1);
+		size_t target_len = strlen(prefix) + strlen(ssid) + strlen(order) + 1;
+		char *target = (char *)kmm_malloc(target_len);
 		if (target == NULL) {
 			EPRINT("Failed to malloc WPA commands\n");
 			return SLSI_STATUS_ERROR;
 		}
-		strncpy(target, order, strlen(order));
-		strncpy(target + strlen(order), prefix, strlen(prefix) + 1);
-		strncpy(target + strlen(order) + strlen(prefix), ssid, strlen(input) * 2 + 1);
+		snprintf(target, target_len, "%s%s%s", order, prefix, ssid);
 
 		slsi_send_command_str_upto_4(target, NULL, NULL, NULL, &result);
 		kmm_free(target);
