@@ -183,12 +183,16 @@ char *key_manager_get_data(const char *name)
 
 	cJSON *json_data = cJSON_GetObjectItem(root, name);
 
-	if (json_data == NULL) {
-		THINGS_LOG_E(TAG, "json_data == NULL");
+	if (json_data == NULL || json_data->valuestring == NULL) {
+		THINGS_LOG_E(TAG, "json_data or valuestring is NULL");
 		return NULL;
 	}
 
 	char *text_data = things_malloc(sizeof(char) * strlen(json_data->valuestring) + 1);
+	if (text_data == NULL) {
+		THINGS_LOG_E(TAG, "memory allocation is failed.");
+		return NULL;
+	}
 	strncpy(text_data, json_data->valuestring, strlen(json_data->valuestring) + 1);
 
 	THINGS_LOG_E(TAG, "value [%s]", text_data);
@@ -207,10 +211,17 @@ int key_manager_save_data(void)
 	THINGS_LOG_D(TAG, THINGS_FUNC_ENTRY);
 
 	char *json_update = cJSON_Print(root);
-	if (set_json_string_into_file(KEY_MANAGER_FILE_NAME, json_update) == 0) {
-		THINGS_LOG_E(TAG, "reset fail.");
+	if (json_update == NULL) {
+		THINGS_LOG_E(TAG, "cJSON_Print is null.");
 		return -1;
 	}
+
+	if (set_json_string_into_file(KEY_MANAGER_FILE_NAME, json_update) == 0) {
+		THINGS_LOG_E(TAG, "reset fail.");
+		things_free(json_update);
+		return -1;
+	}
+	things_free(json_update);
 
 	return 0;
 }
@@ -218,6 +229,7 @@ int key_manager_save_data(void)
 int key_manager_reset_data(void)
 {
 	THINGS_LOG_D(TAG, THINGS_FUNC_ENTRY);
+	char *default_data = NULL;
 
 	cJSON_Delete(root);
 
@@ -228,12 +240,18 @@ int key_manager_reset_data(void)
 		return -1;
 	}
 
-	key_manager_set_default_data(FIRMWARE_PROPERTY_UPDATE);
-	key_manager_set_default_data(FIRMWARE_PROPERTY_UPDATE_TIME);
-	key_manager_set_default_data(FIRMWARE_PROPERTY_STATE);
-	key_manager_set_default_data(FIRMWARE_PROPERTY_RESULT);
-	key_manager_set_default_data(FIRMWARE_PROPERTY_NEW_VERSION);
-	key_manager_set_default_data(FIRMWARE_PROPERTY_PACKAGE_URI);
+	default_data = key_manager_set_default_data(FIRMWARE_PROPERTY_UPDATE);
+	things_free(default_data);
+	default_data = key_manager_set_default_data(FIRMWARE_PROPERTY_UPDATE_TIME);
+	things_free(default_data);
+	default_data = key_manager_set_default_data(FIRMWARE_PROPERTY_STATE);
+	things_free(default_data);
+	default_data = key_manager_set_default_data(FIRMWARE_PROPERTY_RESULT);
+	things_free(default_data);
+	default_data = key_manager_set_default_data(FIRMWARE_PROPERTY_NEW_VERSION);
+	things_free(default_data);
+	default_data = key_manager_set_default_data(FIRMWARE_PROPERTY_PACKAGE_URI);
+	things_free(default_data);
 
 	return key_manager_save_data();
 }
@@ -248,19 +266,37 @@ char *platform_get_data(const char *name)
 
 	if (strcmp(name, FIRMWARE_PROPERTY_CURRENT_VERSION) == 0) {
 		char *version = dm_get_firmware_version();
+		if (version == NULL) {
+			return NULL;
+		}
 		char *ret = things_malloc(sizeof(char) * strlen(version) + 1);
+		if (ret == NULL) {
+			return NULL;
+		}
 		strncpy(ret, version, strlen(version) + 1);
 		THINGS_LOG_D(TAG, "value [%s]", ret);
 		return ret;
 	} else if (strcmp(name, FIRMWARE_PROPERTY_VENDER) == 0) {
 		char *vid = dm_get_vendor_id();
+		if (vid == NULL) {
+			return NULL;
+		}
 		char *ret = things_malloc(sizeof(char) * strlen(vid) + 1);
+		if (ret == NULL) {
+			return NULL;
+		}
 		strncpy(ret, vid, strlen(vid) + 1);
 		THINGS_LOG_D(TAG, "value [%s]", ret);
 		return ret;
 	} else if (strcmp(name, FIRMWARE_PROPERTY_MODEL) == 0) {
 		char *model_no = dm_get_model_number();
+		if (model_no == NULL) {
+			return NULL;
+		}
 		char *ret = things_malloc(sizeof(char) * strlen(model_no) + 1);
+		if (ret == NULL) {
+			return NULL;
+		}
 		strncpy(ret, model_no, strlen(model_no) + 1);
 		THINGS_LOG_D(TAG, "value [%s]", ret);
 		return ret;
@@ -277,6 +313,10 @@ fmwup_data_s *fmwup_data_get_properties(void)
 
 	fmwup_data_s *fmwup_get_data = NULL;
 	fmwup_get_data = (fmwup_data_s *) things_calloc(1, sizeof(fmwup_data_s));
+	if (fmwup_get_data == NULL) {
+		THINGS_LOG_E(TAG, "memory allocation is failed.");
+		return NULL;
+	}
 
 	char *temp = NULL;
 
