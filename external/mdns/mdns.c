@@ -90,6 +90,9 @@ uint8_t *dup_label(const uint8_t *label)
 		return NULL;
 	}
 	uint8_t *newlabel = MDNS_MALLOC(len + 1);
+	if (newlabel == NULL) {
+		return NULL;
+	}
 	strncpy((char *)newlabel, (char *)label, len);
 	newlabel[len] = '\0';
 	return newlabel;
@@ -106,6 +109,9 @@ uint8_t *join_nlabel(const uint8_t *n1, const uint8_t *n2)
 	len2 = strlen((char *)n2);
 
 	s = MDNS_MALLOC(len1 + len2 + 1);
+	if (s == NULL) {
+		return NULL;
+	}
 	strncpy((char *)s, (char *)n1, len1);
 	strncpy((char *)s + len1, (char *)n2, len2);
 	s[len1 + len2] = '\0';
@@ -121,11 +127,15 @@ char *nlabel_to_str(const uint8_t *name)
 	assert(name != NULL);
 	/* maximum multicast DNS name length is 255 */
 	label = labelp = MDNS_MALLOC(256);
+	if (label == NULL) {
+		return NULL;
+	}
 
 	for (p = name; *p; p++) {
 		if (labelp - label + *p >= 255) {
 			/* '.' and '\0' is added at the last array */
 			DEBUG_PRINTF("buffer overflow: %s:%d\n", __FUNCTION__, __LINE__);
+			MDNS_FREE(label);
 			return NULL;
 		}
 		strncpy(labelp, (char *)p + 1, *p);
@@ -178,6 +188,9 @@ uint8_t *create_label(const char *txt)
 	}
 
 	s = MDNS_MALLOC(len + 2);
+	if (s == NULL) {
+		return NULL;
+	}
 	s[0] = len;
 	strncpy((char *)s + 1, txt, len);
 	s[len + 1] = '\0';
