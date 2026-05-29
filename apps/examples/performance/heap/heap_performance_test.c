@@ -24,9 +24,12 @@
  * Included Files
  ****************************************************************************/
 #include <tinyara/config.h>
+#include <sched.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
+#include <unistd.h>
 
 #define NUM_ALLOC 100
 
@@ -42,6 +45,7 @@ static int heap_performance_test(int argc, char *argv[])
 	uint32_t total_elapsed = 0;
 	int sizes[11] = {16, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192};
 	int interval = 1;
+	unsigned long total_allocs;
 
 	for (j = 0; j < NUM_ALLOC; ++j) {
 		data[j] = NULL;
@@ -65,13 +69,14 @@ static int heap_performance_test(int argc, char *argv[])
 	}
 
 	printf("\nTest with interval %d, repetition %d.\n", interval, repeat);
-	printf("Elapsed time doing a cycle of malloc() and free() %u times:\n", NUM_ALLOC * repeat);
+	total_allocs = (unsigned long)NUM_ALLOC * repeat;
+	printf("Elapsed time doing a cycle of malloc() and free() %lu times:\n", total_allocs);
 
 	for (k = 0; k < test_repeat; ++k) {
 		size = sizes[k];
 		if (clock_gettime(CLOCK_REALTIME, &ts1) == -1) {
 			printf("gettime error occured.\n");
-			return 0;
+			return -1;
 		}
 
 		for (i = 0; i < repeat; ++i) {
@@ -82,7 +87,7 @@ static int heap_performance_test(int argc, char *argv[])
 					for (i = 0; i < j; ++i) {
 						free(data[i]);
 					}
-					return 0;
+					return -1;
 				}
 			}
 			for (j = 0; j < NUM_ALLOC; ++j) {
@@ -91,7 +96,7 @@ static int heap_performance_test(int argc, char *argv[])
 		}
 		if (clock_gettime(CLOCK_REALTIME, &ts2) == -1) {
 			printf("gettime error occured.\n");
-			return 0;
+			return -1;
 		}
 
 		if (k > 0) {
@@ -114,8 +119,14 @@ int main(int argc, FAR char *argv[])
 int heaptest_main(int argc, char *argv[])
 #endif
 {
+	int pid;
+
 	printf("Heap Performance Test!!\n");
-	task_create("Heap performance test", 100, 6144, heap_performance_test, argv);
+	pid = task_create("Heap performance test", 100, 6144, heap_performance_test, argv);
+	if (pid < 0) {
+		printf("Heap performance test is not started\n");
+		return -1;
+	}
 
 	sleep(1);
 
