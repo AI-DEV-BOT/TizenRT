@@ -663,6 +663,7 @@ static int wget_msg_construct(char *buf, struct http_client_request_t *param, st
 	int post_len;
 	char *dest = buf;
 	char post_size[8];
+	const char *entity = param->entity ? param->entity : "";
 	struct http_keyvalue_t *cur = NULL;
 
 	/* Send method */
@@ -738,7 +739,7 @@ static int wget_msg_construct(char *buf, struct http_client_request_t *param, st
 			if (dest == NULL) {
 				return WGET_MSG_CONSTRUCT_ERR;
 			}
-			post_len = strlen((char *)param->entity);
+			post_len = strlen(entity);
 			sprintf(post_size, "%d", post_len);
 			dest = wget_strcpy(dest, post_size, param);
 			if (dest == NULL) {
@@ -796,7 +797,7 @@ static int wget_msg_construct(char *buf, struct http_client_request_t *param, st
 		/* content length */
 
 		if (!param->encoding) {
-			dest = wget_strcpy(dest, (char *)param->entity, param);
+			dest = wget_strcpy(dest, entity, param);
 			if (dest == NULL) {
 				return WGET_MSG_CONSTRUCT_ERR;
 			}
@@ -805,7 +806,7 @@ static int wget_msg_construct(char *buf, struct http_client_request_t *param, st
 		/* chunked param->encoding */
 
 		else {
-			post_len = strlen(param->entity);
+			post_len = strlen(entity);
 			if (post_len > param->buflen) {
 				dest = wget_chunksize(dest, param->buflen, param);
 				if (dest == NULL) {
@@ -815,7 +816,7 @@ static int wget_msg_construct(char *buf, struct http_client_request_t *param, st
 				if (dest == NULL) {
 					return WGET_MSG_CONSTRUCT_ERR;
 				}
-				dest = wget_strlencpy(dest, (char *)param->entity, param->buflen, param);
+				dest = wget_strlencpy(dest, entity, param->buflen, param);
 				if (dest == NULL) {
 					return WGET_MSG_CONSTRUCT_ERR;
 				}
@@ -832,7 +833,7 @@ static int wget_msg_construct(char *buf, struct http_client_request_t *param, st
 				if (dest == NULL) {
 					return WGET_MSG_CONSTRUCT_ERR;
 				}
-				dest = wget_strcpy(dest, (char *)param->entity, param);
+				dest = wget_strcpy(dest, entity, param);
 				if (dest == NULL) {
 					return WGET_MSG_CONSTRUCT_ERR;
 				}
@@ -1348,7 +1349,7 @@ static int http_client_send_requests(struct http_client_request_t *request,
 		printf("Error: URL is NULL!!\n");
 		return -1;
 	}
-	if (WEBCLIENT_CONF_MAX_ENTITY_SIZE < strlen(request->entity)) {
+	if (request->entity && WEBCLIENT_CONF_MAX_ENTITY_SIZE < strlen(request->entity)) {
 		printf("Error: Too small buffer size\n");
 		return -1;
 	}
