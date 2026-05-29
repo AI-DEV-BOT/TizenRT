@@ -55,6 +55,8 @@
  ****************************************************************************/
 
 #include <tinyara/config.h>
+#include <errno.h>
+#include <limits.h>
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
@@ -122,6 +124,22 @@ static void messaging_sample_execute_ntimes(int repetition_num)
 	messaging_sample_show_success_ratio(repetition_num);
 	is_running = false;
 }
+
+static int messaging_sample_parse_count(char *arg, int *count)
+{
+	char *endptr;
+	long value;
+
+	errno = 0;
+	value = strtol(arg, &endptr, 10);
+	if (errno != 0 || endptr == arg || *endptr != '\0' || value <= 0 || value > INT_MAX) {
+		return -1;
+	}
+
+	*count = (int)value;
+	return 0;
+}
+
 #ifdef CONFIG_BUILD_KERNEL
 int main(int argc, FAR char *argv[])
 #else
@@ -133,6 +151,8 @@ int messaging_main(int argc, char *argv[])
 	char *cmd_arg = NULL;
 	char *cnt_arg = NULL;
 	int execution_type = EXEC_NORMAL;
+
+	optind = 0;
 
 	if (argc >= 4 || argc == 2) {
 		goto usage;
@@ -178,8 +198,7 @@ int messaging_main(int argc, char *argv[])
 		}
 
 		if (cnt_arg != NULL) {
-			repetition_num = atoi(cnt_arg);
-			if (repetition_num <= 0) {
+			if (messaging_sample_parse_count(cnt_arg, &repetition_num) < 0) {
 				goto usage;
 			}
 		} else {
