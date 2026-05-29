@@ -494,7 +494,7 @@ int webserver_main(int argc, char *argv[])
 			WEBSERVER_FREE_INPUT(input, i);
 			return -1;
 		}
-		strncpy(input->argv[i], argv[i], strlen(argv[i]));
+		strncpy(input->argv[i], argv[i], strlen(argv[i]) + 1);
 	}
 	status = pthread_attr_init(&attr);
 	if (status != 0) {
