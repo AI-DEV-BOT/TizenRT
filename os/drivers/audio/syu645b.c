@@ -1099,6 +1099,7 @@ static int parse_equalizer_metadata_json(void) {
 		ret = -EIO;
 		goto err_with_fd;
 	}
+	buffer[bytesRead] = '\0';
 	gJSON = cJSON_Parse(buffer);
 	if (!gJSON) {
 		ret = -EIO;

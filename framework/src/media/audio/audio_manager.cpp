@@ -1002,12 +1002,13 @@ audio_manager_result_t parse_audio_metadata_json(void)
 		return AUDIO_MANAGER_OPERATION_FAIL;
 	}
 	ssize_t bytesRead = read(fd, buffer, jsonFileStat.st_size);
-	if (bytesRead == -1) {
+	if (bytesRead == -1 || bytesRead != jsonFileStat.st_size) {
 		meddbg("Failed to read from volume level json. errno: %d", errno);
 		close(fd);
 		free(buffer);
 		return AUDIO_MANAGER_OPERATION_FAIL;
 	}
+	buffer[bytesRead] = '\0';
 	medvdbg("Total bytes read from volume level json: %d\n", bytesRead);
 	gJSON = cJSON_Parse(buffer);
 	if (!gJSON) {

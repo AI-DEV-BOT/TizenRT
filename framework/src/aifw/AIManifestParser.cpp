@@ -58,12 +58,31 @@ AIFW_RESULT AIManifestParser::loadManifestFile(const char *path)
 		AIFW_LOGE("error: Cannot open file at path: %s", path);
 		return AIFW_ERROR;
 	}
-	fseek(f, 0, SEEK_END);
+	if (fseek(f, 0, SEEK_END) != 0) {
+		AIFW_LOGE("error: Cannot seek manifest.json!");
+		fclose(f);
+		return AIFW_ERROR;
+	}
 	long fsize = ftell(f);
-	fseek(f, 0, SEEK_SET);
+	if (fsize < 0) {
+		AIFW_LOGE("error: Cannot get manifest.json size!");
+		fclose(f);
+		return AIFW_ERROR;
+	}
+	if (fseek(f, 0, SEEK_SET) != 0) {
+		AIFW_LOGE("error: Cannot rewind manifest.json!");
+		fclose(f);
+		return AIFW_ERROR;
+	}
 	char *buffer = new char[fsize + 1];
-	fread(buffer, fsize, 1, f);
+	size_t readSize = fread(buffer, 1, fsize, f);
 	fclose(f);
+	if (readSize != (size_t)fsize) {
+		AIFW_LOGE("error: Cannot read manifest.json!");
+		delete[] buffer;
+		return AIFW_ERROR;
+	}
+	buffer[readSize] = '\0';
 
 	std::shared_ptr<cJSON> json(cJSON_Parse(buffer), [](void *p) {
 		cJSON_Delete((cJSON *)p);
