@@ -2095,7 +2095,12 @@ data_exchange:
 	mbedtls_printf("  > Write to client:");
 	fflush(stdout);
 
-	len = sprintf((char *)buf, HTTP_RESPONSE, mbedtls_ssl_get_ciphersuite(&ssl));
+	len = snprintf((char *)buf, sizeof(buf), HTTP_RESPONSE, mbedtls_ssl_get_ciphersuite(&ssl));
+	if (len < 0 || (size_t)len >= sizeof(buf)) {
+		mbedtls_printf(" failed\n  ! response buffer too small\n\n");
+		ret = MBEDTLS_ERR_SSL_BUFFER_TOO_SMALL;
+		goto reset;
+	}
 
 	if (opt.transport == MBEDTLS_SSL_TRANSPORT_STREAM) {
 		for (written = 0, frags = 0; written < len; written += ret, frags++) {
