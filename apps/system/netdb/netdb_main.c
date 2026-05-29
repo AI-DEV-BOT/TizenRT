@@ -164,7 +164,7 @@ int netdb_main(int argc, char *argv[])
 		/* Convert the address to binary */
 
 		ret = inet_pton(AF_INET, argv[2], &addr);
-		if (ret < 0) {
+		if (ret <= 0) {
 			fprintf(stderr, "ERROR -- Bad IPv4 address\n\n");
 			show_usage(argv[0]);
 			return EXIT_FAILURE;
@@ -179,15 +179,15 @@ int netdb_main(int argc, char *argv[])
 		}
 	}
 
-	/* Handle: netdb --ipv46<ipv6-addr>  */
+	/* Handle: netdb --ipv6 <ipv6-addr>  */
 
 	else if (strcmp(argv[1], "--ipv6") == 0) {
-		struct in_addr addr;
+		struct in6_addr addr;
 
 		/* Convert the address to binary */
 
 		ret = inet_pton(AF_INET6, argv[2], &addr);
-		if (ret < 0) {
+		if (ret <= 0) {
 			fprintf(stderr, "ERROR -- Bad IPv6 address\n\n");
 			show_usage(argv[0]);
 			return EXIT_FAILURE;
