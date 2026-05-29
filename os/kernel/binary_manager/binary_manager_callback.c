@@ -72,6 +72,8 @@ void binary_manager_unregister_statecb(int pid)
 	binmgr_statecb_response_t response_msg;
 	char q_name[BIN_PRIVMQ_LEN];
 
+	response_msg.cb_info = NULL;
+
 	if (pid < 0) {
 		bmdbg("Invalid pid %d\n", pid);
 		response_msg.result = BINMGR_INVALID_PARAM;
@@ -100,6 +102,7 @@ void binary_manager_unregister_statecb(int pid)
 			bmvdbg("Clear callback info, pid %d\n", pid);
 			sq_rem((FAR sq_entry_t *)cb_node, &BIN_CBLIST(bin_idx));
 			response_msg.result = BINMGR_OK;
+			response_msg.cb_info = cb_node->cb_info;
 			kmm_free(cb_node);
 			break;
 		}
