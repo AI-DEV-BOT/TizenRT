@@ -43,6 +43,7 @@
 	"\n ex) smartfs_test 1 /mnt/test 4096 30 y\n"
 
 #define FS_RW_ITERATION_MAX 10000
+#define FS_TEST_FILE_MODE 0666
 
 enum TEST_OPTS {
 	TEST_OPT_WRITEREAD = 1,
@@ -108,7 +109,7 @@ static int fs_write(char *filepath, char *buf, size_t nbytes)
 	long time;
 	long timediff;
 
-	fd = open(filepath, O_WRONLY | O_CREAT | O_TRUNC);
+	fd = open(filepath, O_WRONLY | O_CREAT | O_TRUNC, FS_TEST_FILE_MODE);
 	if (fd < 0) {
 		printf("%s errno: %d\n", __FUNCTION__, errno);
 		return ERROR;
@@ -283,7 +284,7 @@ int smartfs_test_main(int argc, char *argv[])
 		g_printopt = argv[5][0];
 
 		if (operation < TEST_OPT_WRITEREAD || operation >= TEST_OPT_MAX ||
-			size < 0 || iteration < 1 || iteration > FS_RW_ITERATION_MAX) {
+			size <= 0 || iteration < 1 || iteration > FS_RW_ITERATION_MAX) {
 			printf("%s", USAGE);
 			return ERROR;
 		}
@@ -303,10 +304,10 @@ int smartfs_test_main(int argc, char *argv[])
 		case TEST_OPT_WRITEREAD:
 			ret = write_read_test(filepath, buf, size, iteration);
 			break;
-		case TEST_OPT_WRITE:
+		case TEST_OPT_READ:
 			ret = read_test(filepath, buf, size, iteration);
 			break;
-		case TEST_OPT_READ:
+		case TEST_OPT_WRITE:
 			ret = write_test(filepath, buf, size, iteration);
 			break;
 		case TEST_OPT_WRITEREMOVE:
