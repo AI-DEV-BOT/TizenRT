@@ -494,28 +494,55 @@ int webserver_main(int argc, char *argv[])
 			WEBSERVER_FREE_INPUT(input, i);
 			return -1;
 		}
-		strncpy(input->argv[i], argv[i], strlen(argv[i]));
+		strncpy(input->argv[i], argv[i], strlen(argv[i]) + 1);
 	}
 	status = pthread_attr_init(&attr);
 	if (status != 0) {
-		printf("fail to start webserver\n");
+		printf("pthread_attr_init failed, status=%d\n", status);
+		WEBSERVER_FREE_INPUT(input, input->argc);
 		return -1;
 	}
 
 	sparam.sched_priority = WEBSERVER_SCHED_PRI;
 	status = pthread_attr_setschedparam(&attr, &sparam);
+	if (status != 0) {
+		printf("pthread_attr_setschedparam failed, status=%d\n", status);
+		pthread_attr_destroy(&attr);
+		WEBSERVER_FREE_INPUT(input, input->argc);
+		return -1;
+	}
+
 	status = pthread_attr_setschedpolicy(&attr, WEBSERVER_SCHED_POLICY);
+	if (status != 0) {
+		printf("pthread_attr_setschedpolicy failed, status=%d\n", status);
+		pthread_attr_destroy(&attr);
+		WEBSERVER_FREE_INPUT(input, input->argc);
+		return -1;
+	}
+
 	status = pthread_attr_setstacksize(&attr, WEBSERVER_STACK_SIZE);
+	if (status != 0) {
+		printf("pthread_attr_setstacksize failed, status=%d\n", status);
+		pthread_attr_destroy(&attr);
+		WEBSERVER_FREE_INPUT(input, input->argc);
+		return -1;
+	}
 
 	status = pthread_create(&tid, &attr, httptest_cb, input);
-	if (status < 0) {
-		printf("fail to start webserver\n");
+	if (status != 0) {
+		printf("pthread_create failed, status=%d\n", status);
+		pthread_attr_destroy(&attr);
 		WEBSERVER_FREE_INPUT(input, input->argc);
 		return -1;
 	}
 	pthread_setname_np(tid, "webserver");
 
-	pthread_join(tid, NULL);
+	status = pthread_join(tid, NULL);
+	pthread_attr_destroy(&attr);
+	if (status != 0) {
+		printf("pthread_join failed, status=%d\n", status);
+		return -1;
+	}
 
 	return 0;
 }
