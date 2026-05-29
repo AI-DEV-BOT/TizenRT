@@ -137,11 +137,30 @@ static void ist415_forced_release(struct ist415_dev_s *dev)
 
 static void ist415_set_palm_state(struct ist415_dev_s *dev, uint32_t id, uint8_t state)
 {
-	if (state == PALM_ON) {
-		dev->palm_state |= (1 << id);
-	} else {
-		dev->palm_state &= ~(1 << id);
+	if (id >= sizeof(dev->palm_state) * 8) {
+		return;
 	}
+
+	uint32_t mask = ((uint32_t)1 << id);
+	if (state == PALM_ON) {
+		dev->palm_state |= mask;
+	} else {
+		dev->palm_state &= ~mask;
+	}
+}
+
+/****************************************************************************
+ * Name: ist415_get_touch_id
+ ****************************************************************************/
+
+static bool ist415_get_touch_id(uint8_t tid, uint8_t *id)
+{
+	if (tid == 0 || tid > TOUCH_MAX_POINTS) {
+		return false;
+	}
+
+	*id = tid - 1;
+	return true;
 }
 
 /****************************************************************************
@@ -185,6 +204,7 @@ static int ist415_process_event(struct ist415_dev_s *dev)
 	uint8_t *touch_event;
 	uint8_t eid;
 	uint8_t coord_type;
+	uint8_t touch_id;
 	bool is_status_palmlarge = false;
 	int ret = 0;
 	ret = ist415_i2c_read(dev, HCOM_GET_EVENT_1ST, (uint8_t *) event, EVENT_PACKET_SIZE);
@@ -217,8 +237,12 @@ static int ist415_process_event(struct ist415_dev_s *dev)
 		eid = (touch_event + (i * EVENT_PACKET_SIZE))[0] & 0x3;
 		if (eid == EID_COORD) {
 			p_evt_coord = (struct ts_event_coordinate *)(touch_event + (i * EVENT_PACKET_SIZE));
+			if (!ist415_get_touch_id(p_evt_coord->tid, &touch_id)) {
+				ist415wdbg("Invalid touch id: %d\n", p_evt_coord->tid);
+				continue;
+			}
 			coord_type = (p_evt_coord->ttype_3_2 << 2) | p_evt_coord->ttype_1_0;
-			ist415_check_coord_palm(dev, p_evt_coord->tid - 1, p_evt_coord->tsta, coord_type);
+			ist415_check_coord_palm(dev, touch_id, p_evt_coord->tsta, coord_type);
 		}
 	}
 	data.npoints = 0;
@@ -231,7 +255,16 @@ static int ist415_process_event(struct ist415_dev_s *dev)
 
 			p_evt_coord = (struct ts_event_coordinate *)(touch_event + (i * EVENT_PACKET_SIZE));
 			if (p_evt_coord->tsta != TOUCH_STA_NONE) {
-				data.point[data.npoints].id = p_evt_coord->tid - 1;
+				if (!ist415_get_touch_id(p_evt_coord->tid, &touch_id)) {
+					ist415wdbg("Invalid touch id: %d\n", p_evt_coord->tid);
+					continue;
+				}
+				if (data.npoints >= TOUCH_MAX_POINTS) {
+					ist415wdbg("Too many touch points: %d\n", data.npoints);
+					continue;
+				}
+
+				data.point[data.npoints].id = touch_id;
 				data.point[data.npoints].x = (p_evt_coord->x_11_4 << 4) | p_evt_coord->x_3_0;
 				data.point[data.npoints].y = (p_evt_coord->y_11_4 << 4) | p_evt_coord->y_3_0;
 				data.point[data.npoints].h = p_evt_coord->major;
