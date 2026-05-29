@@ -252,8 +252,9 @@ int st_things_initialize(const char *json_path, bool *easysetup_complete)
 		return ret_val;
 	}
 
-	if (NULL == json_path) {
-		THINGS_LOG_E(TAG, "Json file path is NULL");
+	if (NULL == json_path || NULL == easysetup_complete) {
+		THINGS_LOG_E(TAG, "Invalid parameter: json_path=%p, easysetup_complete=%p",
+					 (void *)json_path, (void *)easysetup_complete);
 		THINGS_LOG_D(TAG, THINGS_FUNC_EXIT);
 		return ST_THINGS_ERROR_INVALID_PARAMETER;
 	}

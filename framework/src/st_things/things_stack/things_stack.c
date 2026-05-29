@@ -168,8 +168,8 @@ int things_initialize_stack(const char *json_path, bool *easysetup_completed)
 
 	THINGS_LOG_D(TAG, "Make a file path to match device type.");
 	char *abs_json_path = NULL;
-	if (json_path == NULL) {
-		THINGS_LOG_V(TAG, "json_path could not be null.");
+	if (json_path == NULL || easysetup_completed == NULL) {
+		THINGS_LOG_V(TAG, "json_path or easysetup_completed could not be null.");
 		return 0;
 	} else {
 		abs_json_path = things_make_abs_device_def_path(json_path);
