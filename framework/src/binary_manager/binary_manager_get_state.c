@@ -32,7 +32,7 @@ binmgr_result_type_e binary_manager_get_state(char *binary_name, int *state)
 	binmgr_request_t request_msg;
 	binmgr_getstate_response_t response_msg;
 
-	if (binary_name == NULL || strlen(binary_name) > BIN_NAME_MAX - 1) {
+	if (binary_name == NULL || state == NULL || strlen(binary_name) > BIN_NAME_MAX - 1) {
 		bmdbg("get_binary_info failed : invalid param.\n");
 		return BINMGR_INVALID_PARAM;
 	}

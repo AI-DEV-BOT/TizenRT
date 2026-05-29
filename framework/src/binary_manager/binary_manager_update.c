@@ -151,6 +151,11 @@ binmgr_result_type_e binary_manager_get_update_info_all(binary_update_info_list_
 	binmgr_request_t request_msg;
 	binmgr_getinfo_all_response_t response_msg;
 
+	if (binary_info_list == NULL) {
+		bmdbg("get_binary_info_all failed : invalid param.\n");
+		return BINMGR_INVALID_PARAM;
+	}
+
 	ret = binary_manager_set_request(&request_msg, BINMGR_GET_INFO_ALL, NULL);
 	if (ret != BINMGR_OK) {
 		return ret;
@@ -183,7 +188,7 @@ binmgr_result_type_e binary_manager_get_download_path(char *binary_name, char *d
 	binmgr_request_t request_msg;
 	binmgr_getpath_response_t response_msg;
 
-	if (binary_name == NULL || strlen(binary_name) > BIN_NAME_MAX - 1) {
+	if (binary_name == NULL || download_path == NULL || strlen(binary_name) > BIN_NAME_MAX - 1) {
 		bmdbg("Invalid parameter\n");
 		return BINMGR_INVALID_PARAM;
 	}
@@ -217,7 +222,7 @@ binmgr_result_type_e binary_manager_get_current_path(char *binary_name, char *do
 	binmgr_request_t request_msg;
 	binmgr_getpath_response_t response_msg;
 
-	if (binary_name == NULL || strlen(binary_name) > BIN_NAME_MAX - 1) {
+	if (binary_name == NULL || download_path == NULL || strlen(binary_name) > BIN_NAME_MAX - 1) {
 		bmdbg("Invalid parameter\n");
 		return BINMGR_INVALID_PARAM;
 	}
