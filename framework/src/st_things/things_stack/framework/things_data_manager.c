@@ -605,7 +605,7 @@ char *get_json_string_from_securestorage(void)
 	cJSON *root = NULL;
 	int ret = 1;
 	char *json_str = NULL;
-	unsigned char read_data[SECURESTOARGE_MAX_DATA_SIZE * 2];
+	unsigned char read_data[SECURESTOARGE_MAX_DATA_SIZE * 2 + 1];
 	unsigned int read_size[2] = {SECURESTOARGE_MAX_DATA_SIZE, SECURESTOARGE_MAX_DATA_SIZE};
 	int err;
 
@@ -613,7 +613,7 @@ char *get_json_string_from_securestorage(void)
 
 	if (security_init(&hnd) != SECURITY_OK) {
 		THINGS_LOG_V(TAG, "security_init fail");
-		return ret;
+		return things_strdup(origin_cloud_json_str);
 	}
 	security_data sdata1 = {read_data, read_size[0]};
 	security_data sdata2 = {read_data + read_size[0], read_size[1]};
@@ -633,9 +633,9 @@ char *get_json_string_from_securestorage(void)
 	read_size[1] = sdata2.length;
 
 	int size = read_size[0] + read_size[1];
-	read_data[size + 1] = 0;
+	read_data[size] = 0;
 
-	unsigned char cert_data[SECURESTOARGE_MAX_CERT_SIZE];
+	unsigned char cert_data[SECURESTOARGE_MAX_CERT_SIZE + 1];
 	unsigned int cert_size = SECURESTOARGE_MAX_CERT_SIZE;
 
 	security_data sdata3 = {cert_data, cert_size};
@@ -645,7 +645,7 @@ char *get_json_string_from_securestorage(void)
 	} else {
 		cert_size = sdata3.length;
 	}
-	cert_data[cert_size + 1] = 0;
+	cert_data[cert_size] = 0;
 
 	root = cJSON_Parse(read_data);
 	if (root == NULL) {
@@ -686,12 +686,18 @@ int set_json_string_into_securestorage(const char *json_str)
 {
 	int ret = 0;
 	security_handle hnd;
+	cJSON *root = NULL;
+	char *json_print = NULL;
 
 	if (security_init(&hnd) != SECURITY_OK) {
 		THINGS_LOG_V(TAG, "security_init fail");
 		return ret;
 	}
-	cJSON *root = cJSON_Parse((const char *)json_str);
+	root = cJSON_Parse((const char *)json_str);
+	if (root == NULL) {
+		THINGS_LOG_E(TAG, "root cJSON is NULL.");
+		goto GOTO_OUT;
+	}
 	cJSON *cloud = cJSON_GetObjectItem(root, KEY_CLOUD);
 	if (cloud == NULL) {
 		THINGS_LOG_E(TAG, "cloud cJSON is NULL.");
@@ -718,14 +724,14 @@ int set_json_string_into_securestorage(const char *json_str)
 	}
 	cJSON_DeleteItemFromObject(cloud, KEY_CERTIFICATE_FILE);
 
-	char* json_print = cJSON_Print(root);
+	json_print = cJSON_Print(root);
 	if (json_print == NULL) {
 		THINGS_LOG_E(TAG, "json_print is NULL");
 		goto GOTO_OUT;
 	}
 
 	int json_print_len = strlen(json_print);
-	THINGS_LOG_V(TAG, "json_print size : %d[%s] ", json_print, json_print_len);
+	THINGS_LOG_V(TAG, "json_print size : %d[%s] ", json_print_len, json_print);
 	int len = 0;
 	if (json_print_len > SECURESTOARGE_MAX_DATA_SIZE) {
 		len = SECURESTOARGE_MAX_DATA_SIZE;
