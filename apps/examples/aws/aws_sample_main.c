@@ -56,6 +56,7 @@
 
 #include <tinyara/config.h>
 
+#include <pthread.h>
 #include <sys/types.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -147,20 +148,30 @@ int aws_sample_main(int argc, char **argv)
 	/* Initialize the attribute variable */
 	if ((ret = pthread_attr_init(&attr)) != 0) {
 		printf("%s: pthread_attr_init failed, status=%d\n", __func__, ret);
+		return -ret;
 	}
 
 	/* set a stacksize */
 	if ((ret = pthread_attr_setstacksize(&attr, EXAMPLES_AWS_STACKSIZE)) != 0) {
 		printf("%s: pthread_attr_setstacksize failed, status=%d\n", __func__, ret);
+		pthread_attr_destroy(&attr);
+		return -ret;
 	}
 
 	/* create pthread with entry function */
 	if ((ret = pthread_create(&tid, &attr, (pthread_startroutine_t) aws_sample_cb, (void *)&args)) != 0) {
 		printf("%s: pthread_create failed, status=%d\n", __func__, ret);
+		pthread_attr_destroy(&attr);
+		return -ret;
 	}
 
 	/* Wait for the threads to stop */
-	pthread_join(tid, NULL);
+	ret = pthread_join(tid, NULL);
+	pthread_attr_destroy(&attr);
+	if (ret != 0) {
+		printf("%s: pthread_join failed, status=%d\n", __func__, ret);
+		return -ret;
+	}
 
 	return 0;
 }
