@@ -59,24 +59,30 @@ void things_log_shutdown(void)
 	 * Free the memory allocated for p_version
 	 */
 	things_free(p_version);
+	p_version = NULL;
 }
 
 void things_log_set_version(char *version)
 {
 	if (NULL != p_version) {
 		things_free(p_version);
+		p_version = NULL;
+	}
+
+	if (NULL == version) {
+		return;
 	}
 
 	/*
 	 * Allocate memory for p_version and set the version information
 	 */
-	p_version = (char *)things_malloc(strlen(version) + 1);
+	size_t version_len = strlen(version);
+	p_version = (char *)things_malloc(version_len + 1);
 	if (NULL == p_version) {
 		dbg("Error while allocating memory for version");
 		return;
 	}
-	memset(p_version, 0, strlen(version) + 1);
-	things_strncpy(p_version, version, strlen(version));
+	memcpy(p_version, version, version_len + 1);
 }
 
 /**
