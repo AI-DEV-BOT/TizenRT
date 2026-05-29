@@ -1011,7 +1011,7 @@ static db_result_t vacuum(tree_t *tree, relation_t *rel)
 
 	rel->next_row = num_tuples;
 	rel->cardinality = num_tuples;
-	storage_row_t temp = bptree_malloc(sizeof(rel->row_length));
+	storage_row_t temp = bptree_malloc(rel->row_length);
 	if (temp == NULL) {
 		return DB_ALLOCATION_ERROR;
 	}
@@ -1981,7 +1981,7 @@ static int db_flush(tree_t *tree, relation_t *rel)
 	int num_tuples = 0;
 	rel->next_row = num_tuples;
 	rel->cardinality = num_tuples;
-	storage_row_t temp = bptree_malloc(sizeof(rel->row_length));
+	storage_row_t temp = bptree_malloc(rel->row_length);
 	if (temp == NULL) {
 		return DB_ALLOCATION_ERROR;
 	}
