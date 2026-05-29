@@ -1884,9 +1884,15 @@ int bt_adapter_le_get_scan_result_device_name(const bt_adapter_le_device_scan_re
 
 	while (adv_length > 0) {
 		field_len = adv_data[0];
+		if (field_len == 0 || field_len > adv_length - 1)
+			return BT_ERROR_INVALID_PARAMETER;
+
 		if (adv_data[1] == BT_ADAPTER_LE_ADVERTISING_DATA_LOCAL_NAME ||
 			adv_data[1] == BT_ADAPTER_LE_ADVERTISING_DATA_SHORT_LOCAL_NAME) {
 			*name = calloc(1, sizeof(char) *field_len);
+			if (*name == NULL)
+				return BT_ERROR_OUT_OF_MEMORY;
+
 			memcpy(*name, &adv_data[2], field_len - 1);
 
 			return BT_ERROR_NONE;
