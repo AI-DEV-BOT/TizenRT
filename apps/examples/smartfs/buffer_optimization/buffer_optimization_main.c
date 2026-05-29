@@ -44,6 +44,7 @@
 #define READ_TEST_ITR 100	//No. of times file will be read for testing
 #define DEFAULT_BUF_SIZE_S 512	//Smaller default buffer size used for demonstration testng
 #define DEFAULT_BUF_SIZE_L 1024	//Larger default buffer size used for demonstration testing
+#define SAMPLE_FILE_MODE 0666
 
 /****************************************************************************
  * Private data
@@ -83,9 +84,9 @@ static int create_test_file(int sample_file_size)
 	int fd;
 	int ret = OK;
 	int buflen;
-	memset(g_buf, DEFAULT_BUF_SIZE_L, '1');
+	memset(g_buf, '1', DEFAULT_BUF_SIZE_L);
 
-	fd = open(SAMPLE_FILE, O_WROK | O_CREAT);
+	fd = open(SAMPLE_FILE, O_WROK | O_CREAT | O_TRUNC, SAMPLE_FILE_MODE);
 	if (fd < 0) {
 		printf("Unable to open Sample File: %s for testing, Error: %d\n", SAMPLE_FILE, errno);
 		return ERROR;
@@ -102,6 +103,10 @@ static int create_test_file(int sample_file_size)
 		if (ret < 0) {
 			printf("Unable to write to Sample File %s, Error: %d\n", SAMPLE_FILE, errno);
 			ret = errno;
+			goto error_with_fd;
+		} else if (ret == 0) {
+			printf("Unable to write to Sample File %s, no data written\n", SAMPLE_FILE);
+			ret = ERROR;
 			goto error_with_fd;
 		}
 		sample_file_size -= ret;
@@ -262,13 +267,13 @@ int buffer_optimization_main(int argc, char *argv[])
 	int frt_fd = -1;
 	int timer_devno = 0;
 	struct statfs buf;
+	char timer_path[_POSIX_PATH_MAX];
 
 	ret = statfs("/mnt", &buf);
 	if (ret < 0) {
 		printf("Statfs Failed!!! ret: %d\n", ret);
 		return -1;
 	}
-	char timer_path[buf.f_namelen];
 
 	if (argc > 1) {
 		timer_devno = atoi(argv[1]);
@@ -281,7 +286,7 @@ int buffer_optimization_main(int argc, char *argv[])
 		return -1;
 	}
 
-	snprintf(timer_path, _POSIX_PATH_MAX, TIMER_DEVNAME, timer_devno);
+	snprintf(timer_path, sizeof(timer_path), TIMER_DEVNAME, timer_devno);
 	printf("Timer path = %s\nCreating Test File\n", timer_path);
 
 	ret = create_test_file(file_size * 1024);
