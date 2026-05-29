@@ -59,8 +59,10 @@
  ****************************************************************************/
 
 #include <tinyara/config.h>
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include <protocols/mdnsd.h>
 
@@ -120,6 +122,22 @@ static void show_usage(FAR const char *progname)
 	printf("\n");
 }
 
+static int parse_int_arg(const char *str, int min, int max, int *value)
+{
+	char *endptr;
+	long parsed;
+
+	errno = 0;
+	parsed = strtol(str, &endptr, 10);
+	if (errno != 0 || endptr == str || *endptr != '\0' ||
+		parsed < min || parsed > max) {
+		return -1;
+	}
+
+	*value = (int)parsed;
+	return 0;
+}
+
 #if defined(CONFIG_NETUTILS_MDNS_RESPONDER_SUPPORT)
 static int test_mdns_start(char *hostname, char *netif_name)
 {
@@ -164,6 +182,7 @@ static int test_mdns_register_service(char *service_name, char *service_type, in
 		printf("registered service : name:%s , type:%s , port:%d , txt:%s \n", service_name, service_type, port, text[0] ? text[0] : "N/A");
 	} else {
 		printf("cannot register service : name:%s , type:%s , port:%d , txt:%s \n", service_name, service_type, port, text[0] ? text[0] : "N/A");
+		return -1;
 	}
 
 	return 0;
@@ -178,6 +197,7 @@ static int test_mdns_resolve(char *hostname)
 		printf("%s : %d.%d.%d.%d \n", hostname, (ipaddr >> 0) & 0xFF, (ipaddr >> 8) & 0xFF, (ipaddr >> 16) & 0xFF, (ipaddr >> 24) & 0xFF);
 	} else {
 		printf("%s is not found \n", hostname);
+		return -1;
 	}
 
 	return 0;
@@ -200,6 +220,7 @@ static int test_mdns_discover_service(char *service_type, int discovery_time_ms)
 		printf("-------------------------------------------------------------------------------- \n");
 	} else {
 		printf("%s is not found \n", service_type);
+		return -1;
 	}
 
 	return 0;
@@ -215,12 +236,19 @@ int main(int argc, FAR char *argv[])
 int mdns_main(int argc, char *argv[])
 #endif
 {
+	int value;
+
 	if ((argc == 3) && !strcmp(argv[1], "resolve")) {
 		if (test_mdns_resolve(argv[2]) != 0) {
 			goto errout;
 		}
 	} else if ((argc >= 3 && argc <= 4) && !strcmp(argv[1], "discover")) {
-		if (test_mdns_discover_service(argv[2], argc == 4 ? atoi(argv[3]) : 3000) != 0) {
+		value = 3000;
+		if (argc == 4 && parse_int_arg(argv[3], 1, MAX_SERVICE_DISCOVERY_TIME_MS, &value) < 0) {
+			fprintf(stderr, "ERROR: invalid discovery time: %s\n", argv[3]);
+			goto errout;
+		}
+		if (test_mdns_discover_service(argv[2], value) != 0) {
 			goto errout;
 		}
 	}
@@ -238,7 +266,11 @@ int mdns_main(int argc, char *argv[])
 			goto errout;
 		}
 	} else if ((argc >= 5 && argc <= 6) && !strcmp(argv[1], "register")) {
-		if (test_mdns_register_service(argv[2], argv[3], atoi(argv[4]), argc == 6 ? argv[5] : NULL) != 0) {
+		if (parse_int_arg(argv[4], 1, 65535, &value) < 0) {
+			fprintf(stderr, "ERROR: invalid service port: %s\n", argv[4]);
+			goto errout;
+		}
+		if (test_mdns_register_service(argv[2], argv[3], value, argc == 6 ? argv[5] : NULL) != 0) {
 			goto errout;
 		}
 	}
