@@ -30,6 +30,7 @@
 #include <fcntl.h>
 #include <errno.h>
 #include <stdlib.h>
+#include <string.h>
 #include <tinyara/timer.h>
 
 /****************************************************************************
@@ -42,7 +43,8 @@
 #define TEST_FLAG_READ			3
 #define TEST_FLAG_GC_EFFECT		4
 #define TEST_FLAG_APPEND		5
-#define TEST_FILE_NAME_LEN_MAX		15
+#define TEST_FILE_NAME_LEN_MAX		_POSIX_PATH_MAX
+#define TEST_FILE_MODE			0666
 #define ITR_OVE				5
 #define ITR_APP				5
 #define ITR_READ			100
@@ -54,6 +56,8 @@
 #define MAX_RD_BUF_SIZE			32768
 
 /* Maximum file size used for TCs is 64kb file */
+#define MIN_FILE_SIZE			512
+#define MIN_BUF_SIZE			512
 #define MAX_BUF_SIZE			65536
 #define MAX_FILE_SIZE			65536
 
@@ -116,7 +120,7 @@ static int do_test(int option, int fsz, int bsz)
 			goto error_with_frt_status;
 		}
 
-		fd = open(g_file[0], O_WROK | O_CREAT);
+		fd = open(g_file[0], O_WROK | O_CREAT | O_TRUNC, TEST_FILE_MODE);
 		if (fd < 0) {
 			printf("Unable to open file: %s, fd: %d\n", g_file[0], fd);
 			ret = ERROR;
@@ -157,7 +161,7 @@ static int do_test(int option, int fsz, int bsz)
 		printf("Testing jSmartfs overwrite with File size: %d bytes, Buffer size: %d bytes\n", fsz, bsz);
 		printf("The test overwrites a file from start, one buffer size at a time.\n\n");
 
-		fd = open(g_file[0], O_WROK | O_CREAT);
+		fd = open(g_file[0], O_WROK | O_CREAT | O_TRUNC, TEST_FILE_MODE);
 		if (fd < 0) {
 			printf("Unable to open file: %s, fd: %d\n", g_file[0], fd);
 			ret = ERROR;
@@ -231,7 +235,7 @@ static int do_test(int option, int fsz, int bsz)
 		printf("Testing jSmartfs Append with file size: %d bytes, buffer size: %d bytes\n", fsz, bsz);
 		printf("The test append 64kb data to the end of the file given.\n\n");
 		for (i = 1; i <= ITR_APP; i++) {
-			fd = open(g_file[0], O_WROK | O_CREAT);
+			fd = open(g_file[0], O_WROK | O_CREAT | O_TRUNC, TEST_FILE_MODE);
 			if (fd < 0) {
 				printf("Unable to open file: %s, fd: %d\n", g_file[0], fd);
 				ret = ERROR;
@@ -297,7 +301,7 @@ static int do_test(int option, int fsz, int bsz)
 		printf("The test reads a given file size with the given buffer size %d times.\n\n", ITR_READ);
 		memset(g_read_buf, '1', MAX_RD_BUF_SIZE);
 
-		fd = open(g_file[0], O_WROK | O_CREAT);
+		fd = open(g_file[0], O_WROK | O_CREAT | O_TRUNC, TEST_FILE_MODE);
 		if (fd < 0) {
 			printf("Unable to open file: %s, errno: %d\n", g_file[0], errno);
 			ret = ERROR;
@@ -327,6 +331,11 @@ static int do_test(int option, int fsz, int bsz)
 
 			do {
 				ret = read(fd, g_read_buf, bsz);
+				if (ret < 0) {
+					printf("Unable to read file: %s, errno: %d\n", g_file[0], errno);
+					ret = ERROR;
+					goto close_with_fd;
+				}
 			} while (ret == bsz);
 
 			close(fd);
@@ -360,7 +369,7 @@ static int do_test(int option, int fsz, int bsz)
 				goto error_with_frt_status;
 			}
 
-			fd = open(g_file[0], O_WROK | O_CREAT);
+			fd = open(g_file[0], O_WROK | O_CREAT | O_TRUNC, TEST_FILE_MODE);
 			if (fd < 0) {
 				printf("Unable to open file: %s, fd: %d\n", g_file[0], fd);
 				ret = ERROR;
@@ -403,7 +412,6 @@ static int do_test(int option, int fsz, int bsz)
 	if (ret < 0) {
 		fprintf(stderr, "ERROR: Failed to stop the Timer : %d\n", errno);
 		ret = -1;
-		close(frt_fd);
 	}
 
 	close(frt_fd);
@@ -471,13 +479,17 @@ int fs_performance_main(int argc, char *argv[])
 		}
 
 		fsz = atoi(argv[3]);
-		if (fsz > MAX_FILE_SIZE) {
+		if (fsz < MIN_FILE_SIZE || fsz > MAX_FILE_SIZE) {
 			goto show_usage;
 		}
 
 		if (argc == 5) {
 			bsz = atoi(argv[4]);
-			if (bsz > MAX_BUF_SIZE || bsz > fsz) {
+			if (bsz < MIN_BUF_SIZE || bsz > MAX_BUF_SIZE || bsz > fsz) {
+				goto show_usage;
+			}
+
+			if (option == 4 && bsz > MAX_RD_BUF_SIZE) {
 				goto show_usage;
 			}
 		}
