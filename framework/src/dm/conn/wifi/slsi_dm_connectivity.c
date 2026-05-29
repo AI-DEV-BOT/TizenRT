@@ -49,6 +49,7 @@
 
 #define DM_CALLBACK_BUFFER_SIZE 10
 #define DM_BSSID_LEN            18
+#define DM_IPV4_ADDRSTRLEN      16
 #ifdef CONFIG_WIFI_MANAGER
 #define DM_NET_DEVNAME	CONFIG_WIFIMGR_STA_IFNAME
 #else
@@ -198,11 +199,21 @@ int dm_conn_get_address(char *ipAddr)
 	int i;
 	int numreqs = 3;
 	int num_nic = 0;
+	int ret = DM_ERROR_NO_DATA;
+
 	fd = socket(AF_INET, SOCK_DGRAM, 0);
+	if (fd < 0) {
+		return DM_ERROR_NO_DATA;
+	}
+
 	memset(&ifcfg, 0, sizeof(ifcfg));
 	ifcfg.ifc_buf = NULL;
 	ifcfg.ifc_len = sizeof(struct ifreq) * numreqs;
 	ifcfg.ifc_buf = malloc(ifcfg.ifc_len);
+	if (ifcfg.ifc_buf == NULL) {
+		goto DONE;
+	}
+
 	if (ioctl(fd, SIOCGIFCONF, (unsigned long)&ifcfg) < 0) {
 		perror("SIOCGIFCONF ");
 		goto DONE;
@@ -215,16 +226,19 @@ int dm_conn_get_address(char *ipAddr)
 			dmdbg("Loop Back\t");
 			continue;
 		} else {
-			strcpy(ipAddr, inet_ntoa(sin->sin_addr));
+			if (inet_ntop(AF_INET, &sin->sin_addr, ipAddr, DM_IPV4_ADDRSTRLEN) == NULL) {
+				goto DONE;
+			}
 			dmdbg("ipAddr : %s\n", ipAddr);
+			ret = DM_ERROR_NONE;
 			break;
 		}
 	}
 
-	return DM_ERROR_NONE;
-
-	DONE: free(ifcfg.ifc_buf);
-	return DM_ERROR_NO_DATA;
+DONE:
+	free(ifcfg.ifc_buf);
+	close(fd);
+	return ret;
 }
 
 int dm_conn_get_interface(char *interface)
@@ -241,11 +255,21 @@ int dm_conn_get_interface(char *interface)
 	int i;
 	int numreqs = 3;
 	int num_nic = 0;
+	int ret = DM_ERROR_NO_DATA;
+
 	fd = socket(AF_INET, SOCK_DGRAM, 0);
+	if (fd < 0) {
+		return DM_ERROR_NO_DATA;
+	}
+
 	memset(&ifcfg, 0, sizeof(ifcfg));
 	ifcfg.ifc_buf = NULL;
 	ifcfg.ifc_len = sizeof(struct ifreq) * numreqs;
 	ifcfg.ifc_buf = malloc(ifcfg.ifc_len);
+	if (ifcfg.ifc_buf == NULL) {
+		goto DONE;
+	}
+
 	if (ioctl(fd, SIOCGIFCONF, (unsigned long)&ifcfg) < 0) {
 		perror("SIOCGIFCONF ");
 		goto DONE;
@@ -259,16 +283,18 @@ int dm_conn_get_interface(char *interface)
 			dmdbg("Loop Back\t");
 			continue;
 		} else {
-			strncpy(interface, ifr->ifr_name, IF_NAMESIZE);
+			strncpy(interface, ifr->ifr_name, IF_NAMESIZE - 1);
+			interface[IF_NAMESIZE - 1] = '\0';
 			dmdbg("Interface : %s\n", interface);
+			ret = DM_ERROR_NONE;
 			break;
 		}
 	}
 
-	return DM_ERROR_NONE;
-
-	DONE: free(ifcfg.ifc_buf);
-	return DM_ERROR_NO_DATA;
+DONE:
+	free(ifcfg.ifc_buf);
+	close(fd);
+	return ret;
 }
 
 int dm_conn_register_linkup_cb(conn_cb cb)
