@@ -631,7 +631,7 @@ trble_result_e vdev_connected_info(struct bledev *dev, trble_conn_handle conn_ha
     if (conn_handle >= vble_connected_list.connected_count) {
         return TRBLE_FAIL;
     }
-    memset(out_connected_device, 0, sizeof(out_connected_device));
+    memset(out_connected_device, 0, sizeof(*out_connected_device));
     out_connected_device->conn_info = connected_device[conn_handle].conn_info;
     out_connected_device->is_bonded = connected_device[conn_handle].is_bonded;
     out_connected_device->conn_handle = connected_device[conn_handle].conn_handle;
