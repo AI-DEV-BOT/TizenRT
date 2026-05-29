@@ -27,6 +27,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
+#include <unistd.h>
 
 /* The number of memory sizes we are handling.
  * Here, we have 12 different memory sizes: 2^4, 2^5, ... , 2^(MAX_SIZE_EXPONENT + 3)
@@ -97,7 +98,7 @@ static bool memory_allocation(struct alloc_list list[], int numof_size[], int nu
 					
 				item = (struct alloc_list *)malloc(sizeof(struct alloc_list));
 				if (item) {
-					item->data = (char *)malloc((1 << (i + 4) * sizeof(char)));
+					item->data = (char *)malloc(1 << (i + 4));
 					/* add a new item at the tail */
 					if (item->data) {
 						item->next = NULL;
@@ -239,17 +240,17 @@ static int memory_fragmentation_test(int argc, char *argv[])
 		print_usage();
 	}
 
-	f1 = strtol(argv[2], (char **)NULL, 10);
+	f1 = strtol(argv[1], (char **)NULL, 10);
 	if ((f1 < 1) || (f1 > 9)) {
 		print_usage();
 	}
 
-	f2 = strtol(argv[3], (char **)NULL, 10);
+	f2 = strtol(argv[2], (char **)NULL, 10);
 	if ((f2 < 1) || (f2 > 9)) {
 		print_usage();
 	}
 
-	r = strtol(argv[4], (char **)NULL, 10);
+	r = strtol(argv[3], (char **)NULL, 10);
 	if (r < 0) {
 		print_usage();
 	}
@@ -331,8 +332,14 @@ int main(int argc, FAR char *argv[])
 int memfrag_main(int argc, char *argv[])
 #endif
 {
+	int ret;
+
 	printf("Memory fragmentation test!!\n");
-	task_create("memory fragmentation test", 100, 2048, memory_fragmentation_test, argv);
+	ret = task_create("memory fragmentation test", 100, 2048, memory_fragmentation_test, argv);
+	if (ret < 0) {
+		printf("Failed to create memory fragmentation test task\n");
+		return ret;
+	}
 
 	sleep(1);
 
