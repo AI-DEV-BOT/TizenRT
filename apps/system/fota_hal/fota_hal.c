@@ -20,6 +20,7 @@
  ****************************************************************************/
 #include <stdio.h>
 #include <fcntl.h>
+#include <unistd.h>
 #include <tinyara/config.h>
 #include <tinyara/fs/ioctl.h>
 #ifdef CONFIG_BOARDCTL_RESET
@@ -185,6 +186,10 @@ fotahal_return_t fotahal_write(fotahal_handle_t handle, const char *buffer, uint
 		return FOTAHAL_RETURN_WRONGHANDLE;
 	}
 
+	if (buffer == NULL && bin_size > 0) {
+		return FOTAHAL_RETURN_WRITEFAIL;
+	}
+
 #ifdef CONFIG_SYSTEM_FOTA_SET_SPECIFIC
 	if (g_partition_set == false) {
 		return FOTAHAL_RETURN_PART_NOTSET;
@@ -263,13 +268,18 @@ fotahal_return_t fotahal_update_bootparam(fotahal_handle_t handle)
  ****************************************************************************/
 fotahal_return_t fotahal_close(fotahal_handle_t handle)
 {
+	int ret;
 	priv_fotahal_handle_t *priv_handle = (priv_fotahal_handle_t *)handle;
 
 	if (verify_fotahal_handle(handle) != OK) {
 		return FOTAHAL_RETURN_WRONGHANDLE;
 	}
 
-	close(g_fota_fd);
+	ret = close(g_fota_fd);
+	if (ret != OK) {
+		dbg("%s: fota driver close failed\n", __func__);
+		return FOTAHAL_RETURN_CLOSEFAIL;
+	}
 
 #ifdef CONFIG_SYSTEM_FOTA_SET_SPECIFIC
 	g_partition_set = false;
