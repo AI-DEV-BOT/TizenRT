@@ -71,7 +71,7 @@ struct tftpc_args_s {
 
 int cmd_tftpc(int argc, char **argv)
 {
-	if (argc < 4) {
+	if (argc < 4 || argc > 5) {
 		printf("Usage:\n");
 		printf("   %s [remote] [local] [addr] [binary]\n", argv[0]);
 		printf("Where\n");
@@ -94,7 +94,7 @@ int cmd_tftpc(int argc, char **argv)
 	ipaddr = inet_addr(argv[3]);
 
 	bool isBinary = false;
-	if (*argv[4] == 'b' || *argv[4] == 'B') {
+	if (argc == 5 && (*argv[4] == 'b' || *argv[4] == 'B')) {
 		isBinary = true;
 	}
 
