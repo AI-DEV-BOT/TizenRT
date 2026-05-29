@@ -22,6 +22,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include <errno.h>
+#include <limits.h>
 #include <stdint.h>
 #include <tinyara/pm/pm.h>
 #include <fcntl.h>
@@ -50,15 +51,19 @@ int pm_metrics_main(int argc, char *argv[])
 #endif
 {
 	char *last_ch;
+	long metric_time_value;
 	int metric_time;
 	if (argc != 2 || !strncmp(argv[1], "--help", strlen("--help") + 1)) {
 		goto usage;
 	}
-	metric_time = (int)strtol(argv[1], &last_ch, 10);
-	if ((*last_ch != '\0') || (metric_time < 0)) {
+	errno = 0;
+	metric_time_value = strtol(argv[1], &last_ch, 10);
+	if ((last_ch == argv[1]) || (*last_ch != '\0') || (metric_time_value < 0) ||
+		(metric_time_value > INT_MAX) || (errno == ERANGE)) {
 		printf("'%s' is not a valid argument\n", argv[1]);
 		goto usage;
 	}
+	metric_time = (int)metric_time_value;
 	int fd = open(PM_DRVPATH, O_RDONLY);
 	if (fd < 0) {
 		printf("Cannot open %s file with fd = %d\n", PM_DRVPATH, fd);
