@@ -208,7 +208,9 @@ trwifi_result_e wifi_profile_init(void)
 			return TRWIFI_FILE_ERROR;
 		}
 	}
-	closedir(dir);
+	if (dir) {
+		closedir(dir);
+	}
 #endif
 #endif
 	return TRWIFI_SUCCESS;
