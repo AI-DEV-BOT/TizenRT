@@ -163,7 +163,11 @@ int sysdbgapp_main(int argc, char **args)
 				goto end;
 			}
 		}
-		snprintf(arg_str, sizeof(arg_str), "%s %s", args[1], (argc == 3) ? args[2] : NULL);
+		if (argc == 3) {
+			snprintf(arg_str, sizeof(arg_str), "%s %s", args[1], args[2]);
+		} else {
+			snprintf(arg_str, sizeof(arg_str), "%s", args[1]);
+		}
 		nbytes = write(g_sysdbg_handle, arg_str, strlen(arg_str));
 
 		if (nbytes < 0) {
