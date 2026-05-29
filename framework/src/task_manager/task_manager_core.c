@@ -1371,6 +1371,12 @@ static int taskmgr_alloc_cb(tm_termination_info_t **cb_info, tm_termination_info
 		TM_FREE(CB_MSG_OF(param));
 		TM_FREE(param->cb_data);
 	} else {
+		if ((*cb_info)->cb_data != NULL) {
+			if (CB_MSG_OF(*cb_info) != NULL) {
+				TM_FREE(CB_MSG_OF(*cb_info));
+			}
+			TM_FREE((*cb_info)->cb_data);
+		}
 		(*cb_info)->cb_data = NULL;
 	}
 	return OK;
