@@ -112,10 +112,12 @@ static void show_usage(void)
 int cmd_dhcpd(int argc, char *argv[])
 {
 	int result = OK;
+	int status;
 	uint8_t flags;
 
 	if (argc < 2) {
 		show_usage();
+		result = ERROR;
 		goto done;
 	}
 
@@ -123,6 +125,7 @@ int cmd_dhcpd(int argc, char *argv[])
 		if (argc < 3) {
 			NETCMD_LOGE(NTAG, "%s insert [interface name]\n", __FUNCTION__);
 			show_usage();
+			result = ERROR;
 			goto done;
 		}
 
@@ -148,14 +151,37 @@ int cmd_dhcpd(int argc, char *argv[])
 
 		if (dhcp_server_start(argv[2], NULL) != 0) {
 			NETCMD_LOGE(NTAG, "%s : failed to start dhcp server\n", __FUNCTION__);
+			result = ERROR;
 			goto done;
 		}
 	} else if (!strcmp(argv[1], "stop")) {
+		if (argc < 3) {
+			NETCMD_LOGE(NTAG, "%s insert [interface name]\n", __FUNCTION__);
+			show_usage();
+			result = ERROR;
+			goto done;
+		}
+
 		NETCMD_LOG(NTAG, "%s : dhcp server stop\n", __FUNCTION__);
-		dhcp_server_stop(argv[2]);
+		if (dhcp_server_stop(argv[2]) != 0) {
+			NETCMD_LOGE(NTAG, "%s : failed to stop dhcp server\n", __FUNCTION__);
+			result = ERROR;
+			goto done;
+		}
 	} else if (!strcmp(argv[1], "status")) {
+		if (argc < 3) {
+			NETCMD_LOGE(NTAG, "%s insert [interface name]\n", __FUNCTION__);
+			show_usage();
+			result = ERROR;
+			goto done;
+		}
+
 		NETCMD_LOG(NTAG, "\ndhcpd status : ");
-		if (dhcp_server_status(argv[2])) {
+		status = dhcp_server_status(argv[2]);
+		if (status < 0) {
+			NETCMD_LOG(NTAG, "failed\n");
+			result = ERROR;
+		} else if (status) {
 			NETCMD_LOG(NTAG, "running\n");
 		} else {
 			NETCMD_LOG(NTAG, "stopped\n");
@@ -163,6 +189,7 @@ int cmd_dhcpd(int argc, char *argv[])
 	} else {
 		NETCMD_LOGE(NTAG, "%s invalid <command> : %s\n", __FUNCTION__, argv[1]);
 		show_usage();
+		result = ERROR;
 		goto done;
 	}
 
