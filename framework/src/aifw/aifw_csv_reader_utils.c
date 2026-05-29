@@ -21,6 +21,24 @@
 
 #define nullptr ((void*)0)
 
+static uint16_t getMaxCharacterCount(CSV_VALUE_DATA_TYPE_E datatype)
+{
+	switch (datatype) {
+	case INT8:
+		return INT_8;
+	case UINT8:
+		return UINT_8;
+	case INT16:
+		return INT_16;
+	case INT32:
+		return INT_32;
+	case FLOAT32:
+		return FLOAT_32;
+	default:
+		return NOT_INITIALIZED;
+	}
+}
+
 static AIFW_RESULT readLine(FILE *fp, char *line, uint16_t linesize)
 {
 	if (!fgets(line, linesize, fp)) {
@@ -100,6 +118,7 @@ AIFW_RESULT getValue(FILE *fp, char *columnBuffer, void *data, CSV_VALUE_DATA_TY
 		AIFW_LOGE("Input type is invalid");
 		return AIFW_INVALID_ARG;
 	}
+	uint16_t maxCharPerColumn = getMaxCharacterCount(datatype);
 	int character = getc(fp);
 	if (character == EOF) {
 		if (feof(fp)) {
@@ -118,6 +137,10 @@ AIFW_RESULT getValue(FILE *fp, char *columnBuffer, void *data, CSV_VALUE_DATA_TY
 			}
 			AIFW_LOGV("reached eof");
 			break;
+		}
+		if (offset >= maxCharPerColumn) {
+			AIFW_LOGE("column value length exceeds maximum");
+			return AIFW_CSV_EMPTY_LINE;
 		}
 		columnBuffer[offset++] = character;
 		character = getc(fp);

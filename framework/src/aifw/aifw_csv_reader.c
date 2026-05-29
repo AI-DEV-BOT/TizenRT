@@ -44,6 +44,9 @@
 		}					\
 	}
 
+#define CSV_COLUMN_BUFFER_SIZE(handle) ((handle)->maxCharPerColumn + 1)
+#define CSV_LINE_BUFFER_SIZE(handle) (((handle)->columnCount * ((handle)->maxCharPerColumn + 1)) + 1)
+
 static void clearMemory(void **handle)
 {
 	CSVHandle *csvHandle = (CSVHandle *)(*handle);
@@ -153,13 +156,13 @@ AIFW_RESULT csvInit(void **csvHandle, const char *filename, CSV_VALUE_DATA_TYPE_
 		csvDeinit(csvHandle);
 		return AIFW_ERROR;
 	}
-	handle->columnBuffer = (char *)malloc(handle->maxCharPerColumn * sizeof(char));
+	handle->columnBuffer = (char *)malloc(CSV_COLUMN_BUFFER_SIZE(handle) * sizeof(char));
 	if (!handle->columnBuffer) {
 		AIFW_LOGE("Memory allocation failed for column buffer");
 		csvDeinit(csvHandle);
 		return AIFW_NO_MEM;
 	}
-	handle->lineBuffer = (char *)malloc(handle->columnCount * handle->maxCharPerColumn * sizeof(char));
+	handle->lineBuffer = (char *)malloc(CSV_LINE_BUFFER_SIZE(handle) * sizeof(char));
 	if (!handle->lineBuffer) {
 		AIFW_LOGE("Memory allocation failed for line buffer");
 		csvDeinit(csvHandle);
@@ -198,12 +201,13 @@ AIFW_RESULT readCSVData(void *handle, void *buffer)
 		return AIFW_INVALID_ARG;		
 	}
 	CSVHandle *csvHandle = (CSVHandle *)handle;
-	uint16_t linesize = csvHandle->columnCount * csvHandle->maxCharPerColumn * sizeof(char);
+	uint16_t columnBufferSize = CSV_COLUMN_BUFFER_SIZE(csvHandle) * sizeof(char);
+	uint16_t lineSize = CSV_LINE_BUFFER_SIZE(csvHandle) * sizeof(char);
 
 read_line_again:
-	memset(csvHandle->columnBuffer, '\0', csvHandle->maxCharPerColumn * sizeof(char));
-	memset(csvHandle->lineBuffer, '\0', linesize);
-	AIFW_RESULT res = getCSVLine(csvHandle->fileHandle, csvHandle->lineBuffer, linesize);
+	memset(csvHandle->columnBuffer, '\0', columnBufferSize);
+	memset(csvHandle->lineBuffer, '\0', lineSize);
+	AIFW_RESULT res = getCSVLine(csvHandle->fileHandle, csvHandle->lineBuffer, lineSize);
 	if (res != AIFW_OK) {
 		AIFW_LOGE("Storing csv line data into a char array failed. ret: %d", res);
 		return res;
@@ -232,6 +236,10 @@ read_line_again:
 		/* Copy data to buffer */
 		uint16_t offset = 0;
 		while(*ptr != ',' && *ptr != '\r' && *ptr != '\n' && *ptr != '\0') {
+			if (offset >= csvHandle->maxCharPerColumn) {
+				AIFW_LOGE("invalid value length at line number %d and column number %d", csvHandle->lineCounter, columnCounter + 1);
+				goto read_line_again;
+			}
 			csvHandle->columnBuffer[offset++] = *ptr;
 			ptr++;
 		}
