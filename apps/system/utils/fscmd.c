@@ -330,6 +330,11 @@ static int tash_cat(int argc, char **args)
 				}
 			}
 		} while (read_size > 0);
+		if (read_size < 0) {
+			FSCMD_OUTPUT(CMD_FAILED, "read", src_fullpath);
+			ret = ERROR;
+			goto out_close;
+		}
 		FSCMD_OUTPUT("\n");
 	} else if (argc == 4) {
 		/* Below is redirection case */
@@ -389,6 +394,13 @@ static int tash_cat(int argc, char **args)
 				}
 				
 			} while (read_size > 0);
+
+			if (read_size < 0) {
+				FSCMD_OUTPUT(CMD_FAILED, "read", src_fullpath);
+				ret = ERROR;
+				close(destfd);
+				goto out_close;
+			}
 
 			close(destfd);
 		} else {
