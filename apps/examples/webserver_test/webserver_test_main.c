@@ -672,6 +672,7 @@ static int ws_test_http_client_send_request(struct http_client_request_t *reques
 	int res = WS_TEST_ERR;
 	struct mallinfo data;
 	struct http_client_ssl_config_t *ssl_conf = ssl_config;
+	int buffer_allocated = 0;
 
 	if (request == NULL) {
 		PRNT("Error: Request is null");
@@ -693,16 +694,17 @@ static int ws_test_http_client_send_request(struct http_client_request_t *reques
 		goto ret_error;
 	}
 
+	if (request->buflen <= 0) {
+		PRNT("Error: Buffer length must be bigger than 0!!");
+		goto ret_error;
+	}
+
 	request->buffer = (char *)zalloc(request->buflen);
 	if (request->buffer == NULL) {
 		PRNT("Error: Fail to allocate buffer");
 		goto ret_error;
 	}
-
-	if (request->buflen <= 0) {
-		PRNT("Error: Buffer length must be bigger than 0!!");
-		return WS_TEST_ERR;
-	}
+	buffer_allocated = 1;
 
 	request->tls = false;
 	request->response = response;
@@ -725,11 +727,18 @@ static int ws_test_http_client_send_request(struct http_client_request_t *reques
 		PRNT("ws_test_base() failed %d", res);
 	}
 
-	free(request->buffer);
+	if (buffer_allocated) {
+		free(request->buffer);
+		request->buffer = NULL;
+	}
 	FUNC_EX;
 	return res;
 
 ret_error:
+	if (buffer_allocated) {
+		free(request->buffer);
+		request->buffer = NULL;
+	}
 	FUNC_EX;
 	return WS_TEST_ERR;
 }
@@ -821,12 +830,14 @@ static int ws_test_process_query(int argc, char** argv, int result,
 {
 	FUNC_EN;
 	struct http_client_response_t response;
+	int response_initialized = 0;
 
 	// before sending request, must initialize response
 	if (ws_test_http_client_response_init(&response) < 0) {
 		PRNT("fail to init response");
 		goto release_out;
 	}
+	response_initialized = 1;
 	if (ws_test_http_client_send_request(&request, ssl_config, &response, NULL)) {
 		PRNT("fail to send request");
 		goto release_out;
@@ -836,7 +847,9 @@ static int ws_test_process_query(int argc, char** argv, int result,
 	}
 
 release_out:
-	ws_test_http_client_response_release(&response);
+	if (response_initialized) {
+		ws_test_http_client_response_release(&response);
+	}
 	PRNT("request ended");
 
 	FUNC_EX;
@@ -867,6 +880,7 @@ int webserver_test_main(int argc, char *argv[])
 	struct http_client_request_t request;
 	struct http_keyvalue_list_t headers;
 	struct http_client_ssl_config_t *ssl_config = NULL;
+	int headers_initialized = 0;
 
 	int result = ws_test_prepare_request(argc, argv, &request);
 	if (result != 0) {
@@ -891,6 +905,7 @@ int webserver_test_main(int argc, char *argv[])
 		PRNT("http_keyvalue_list_init() failed %d", result);
 		goto release_out;
 	}
+	headers_initialized = 1;
 
 	//	keep alive header
 	if (request.keep_alive_count > 0) {
@@ -920,9 +935,11 @@ release_out:
 	if (request.is_test_entity) {
 		free(request.entity);
 	}
-	result = http_keyvalue_list_release(&headers);
-	if (result != 0) {
-		PRNT("http_keyvalue_list_release() failed %d", result);
+	if (headers_initialized) {
+		result = http_keyvalue_list_release(&headers);
+		if (result != 0) {
+			PRNT("http_keyvalue_list_release() failed %d", result);
+		}
 	}
 
 	FUNC_EX;

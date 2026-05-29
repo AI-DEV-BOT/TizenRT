@@ -68,6 +68,7 @@ int ws_test_http_client_response_init(struct http_client_response_t *response)
 		PRNT("Error: Fail to init");
 		free(response->phrase);
 		free(response->message);
+		free(response->headers);
 		return WS_TEST_ERR;
 	}
 
