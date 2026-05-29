@@ -162,7 +162,7 @@ struct http_client_ssl_config_t g_config = {
 static int g_running;
 static int g_https;
 static int g_async;
-static int g_testentity;
+static int g_entity_allocated;
 static int g_total_received_size;
 static int g_callback_call_count;
 
@@ -208,6 +208,22 @@ static void dump_webclient_usage(void)
 	printf("   $ webclient GET https://127.0.0.1/ async=1 entity=data\n");
 }
 
+static void webclient_release_entity(struct http_client_request_t *request)
+{
+	if (g_entity_allocated && request->entity) {
+		free(request->entity);
+		request->entity = NULL;
+		g_entity_allocated = 0;
+	}
+}
+
+static void webclient_release_request(struct http_client_request_t *request)
+{
+	free(request->url);
+	request->url = NULL;
+	webclient_release_entity(request);
+}
+
 /****************************************************************************
  * Public Functions
  ****************************************************************************/
@@ -229,8 +245,9 @@ int webclient_init_request(void *arg, struct http_client_request_t *request)
 	argv = input->argv;
 
 	g_async = 1;
-	g_testentity = 0;
+	g_entity_allocated = 0;
 	memset(request, 0, sizeof(struct http_client_request_t));
+	request->entity = "";
 
 	if (argc < 3) {
 		goto exit;
@@ -277,18 +294,26 @@ int webclient_init_request(void *arg, struct http_client_request_t *request)
 		if (strncmp(p, "async", 5) == 0) {
 			g_async = atoi(q);
 		} else if (strncmp(p, "entity", 6) == 0) {
-				request->entity = q;
+			webclient_release_entity(request);
+			request->entity = (char *)malloc(strlen(q) + 1);
+			if (request->entity == NULL) {
+				goto exit;
+			}
+			strncpy(request->entity, q, strlen(q) + 1);
+			g_entity_allocated = 1;
 		} else if (strncmp(p, "chunked", 7) == 0) {
 			request->encoding = atoi(q);
 		} else if (strncmp(p, "test_entity", 11) == 0) {
 			int t = atoi(q);
 			if (t > 0 && t <= WEBCLIENT_CONF_MAX_ENTITY_SIZE) {
-				request->entity = (char *)malloc(t);
+				webclient_release_entity(request);
+				request->entity = (char *)malloc(t + 1);
 				if (request->entity == NULL) {
 					goto exit;
 				}
-				g_testentity = 1;
 				memset(request->entity, '1', t);
+				request->entity[t] = '\0';
+				g_entity_allocated = 1;
 			} else {
 				printf("entity is too big\n");
 				goto exit;
@@ -312,12 +337,11 @@ pthread_addr_t webclient_cb(void *arg)
 	struct http_keyvalue_list_t headers;
 	struct http_client_response_t response;
 	struct http_client_ssl_config_t *ssl_config = NULL;
+	int response_initialized = 0;
 
 	if (webclient_init_request(arg, &request) != 0) {
 		dump_webclient_usage();
-		if (g_testentity && request.entity) {
-			free(request.entity);
-		}
+		webclient_release_request(&request);
 		return NULL;
 	}
 
@@ -351,6 +375,7 @@ pthread_addr_t webclient_cb(void *arg)
 			printf("fail to response init\n");
 			goto release_out;
 		}
+		response_initialized = 1;
 		if (http_client_send_request(&request, ssl_config, &response)) {
 			printf("fail to send request\n");
 			goto release_out;
@@ -362,14 +387,11 @@ pthread_addr_t webclient_cb(void *arg)
 	}
 
 release_out:
-	if (g_testentity) {
-		free(request.entity);
-		g_testentity = 0;
-	}
+	webclient_release_request(&request);
 	/* after sending request by sync function,
 	 * must release response structure
 	 */
-	if (g_async == 0) {
+	if (response_initialized) {
 		http_client_response_release(&response);
 	}
 	/* before finish of app,
