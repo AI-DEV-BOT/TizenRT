@@ -55,6 +55,7 @@
  ****************************************************************************/
 
 #include <sys/types.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <fcntl.h>
@@ -475,12 +476,30 @@ int ftpc_main(int argc, char **argv, char **envp)
 					char msg_buffer[FTPC_LINELEN];
 					struct mq_attr attr;
 					int status = 0;
+					int msg_len;
+					int written;
 
 					/* Fill in attributes for message queue */
 
 					attr.mq_maxmsg = 20;
 					attr.mq_msgsize = FTPC_LINELEN;
 					attr.mq_flags = 0;
+
+					written = snprintf(msg_buffer, sizeof(msg_buffer), "%s", argv[1]);
+					if (written < 0 || (size_t)written >= sizeof(msg_buffer)) {
+						printf("Command is too long\n");
+						return ERROR;
+					}
+					msg_len = written;
+					for (i = 2; i < argc; i++) {
+						written = snprintf(msg_buffer + msg_len, sizeof(msg_buffer) - msg_len,
+								" %s", argv[i]);
+						if (written < 0 || (size_t)written >= sizeof(msg_buffer) - msg_len) {
+							printf("Command is too long\n");
+							return ERROR;
+						}
+						msg_len += written;
+					}
 
 					/* Set the flags for the open of the queue.
 					* Make it a blocking open on the queue, meaning it will block if
@@ -496,16 +515,10 @@ int ftpc_main(int argc, char **argv, char **envp)
 					g_send_mqfd = mq_open("mqueue", O_WRONLY | O_CREAT, 0666, &attr);
 					if (g_send_mqfd == (mqd_t)-1) {
 						printf("tc_mqueue_mq_open FAIL\n");
+						return ERROR;
 					}
 
-					msg_buffer[0] = '\0';
-					strcat(msg_buffer, argv[1]);
-					for (i = 2; i < argc; i++) {
-						strcat(msg_buffer, " ");
-						strcat(msg_buffer, argv[i]);
-					}
-
-					status = mq_send(g_send_mqfd, msg_buffer, strlen(msg_buffer), 0);
+					status = mq_send(g_send_mqfd, msg_buffer, msg_len, 0);
 					if (status < 0) {
 						printf("tc_mqueue_mq_send FAIL : failure=%d\n", status);
 					}
