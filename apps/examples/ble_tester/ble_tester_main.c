@@ -92,7 +92,7 @@ static int g_packet_count = 100;
 
 static struct timer_status_s before;
 static struct timer_status_s after;
-static int frt_fd;
+static int frt_fd = -1;
 static unsigned long log_diff;
 
 static mqd_t get_mqfd(int type) {
@@ -525,8 +525,15 @@ static int ble_change_adv_interval(int type) {
 
 static void *_ble_scan_process(void *data)
 {
-	int scan_time = *(int *)(data);
+	int scan_time;
 	ble_result_e ret = BLE_MANAGER_FAIL;
+
+	if (data == NULL) {
+		return NULL;
+	}
+	scan_time = *(int *)(data);
+	free(data);
+
 	scan_config.device_scanned_cb = ble_device_scanned_cb_without_filter;
 	RMC_LOG(RMC_CLIENT_TAG, "Start Scan for [ %d ] seconds \n", scan_time);
 	ret = ble_client_start_scan(NULL, &scan_config);
@@ -548,8 +555,23 @@ static void *_ble_scan_process(void *data)
 
 static int ble_scan_with_timer(int scan_time) {
 	pthread_t pid;
-	int ret = pthread_create(&pid, NULL, (pthread_startroutine_t)_ble_scan_process, (void *)&scan_time);
-	if (ret < 0) {
+	int *scan_arg;
+	int ret;
+
+	if (scan_time <= 0) {
+		RMC_LOG(RMC_CLIENT_TAG, "invalid scan time[%d]\n", scan_time);
+		return -1;
+	}
+
+	scan_arg = (int *)malloc(sizeof(int));
+	if (scan_arg == NULL) {
+		return -1;
+	}
+	*scan_arg = scan_time;
+
+	ret = pthread_create(&pid, NULL, (pthread_startroutine_t)_ble_scan_process, (void *)scan_arg);
+	if (ret != 0) {
+		free(scan_arg);
 		return -1;
 	}
 	pthread_detach(pid);
@@ -690,17 +712,30 @@ int ble_tester_main(int argc, char *argv[])
 	RMC_LOG(RMC_TAG, "- BLE Spec Test -\n");
 
 	ble_result_e ret = BLE_MANAGER_FAIL;
+	int result = 0;
 	static int is_ble_init = 0;
 	static int is_ble_ready = 0;
-	
+
+	if (argc < 2) {
+		RMC_LOG(RMC_TAG, "command is required\n");
+		return -1;
+	}
+
 	frt_fd = open("/dev/timer0", O_RDONLY);
-	ioctl(frt_fd, TCIOC_SETMODE, MODE_FREERUN);
-	ioctl(frt_fd, TCIOC_START, 0);
+	if (frt_fd < 0) {
+		RMC_LOG(RMC_TAG, "failed to open freerun timer[%d]\n", get_errno());
+		return -1;
+	}
+	if (ioctl(frt_fd, TCIOC_SETMODE, MODE_FREERUN) < 0 ||
+		ioctl(frt_fd, TCIOC_START, 0) < 0) {
+		RMC_LOG(RMC_TAG, "failed to start freerun timer[%d]\n", get_errno());
+		result = -1;
+		goto tester_done;
+	}
 
 	RMC_LOG(RMC_TAG, "cmd : %s\n", argv[1]);
 
-	if (argc >= 2) {
-		if (strncmp(argv[1], "init", 5) == 0) {
+	if (strncmp(argv[1], "init", 5) == 0) {
 			/*
 			1. BLE Manager init
 			*/
@@ -771,8 +806,11 @@ int ble_tester_main(int argc, char *argv[])
 			RMC_LOG(RMC_SERVER_TAG, "Start adv ... ok\n");
 
 			pthread_t pid;
-			if (pthread_create(&pid, NULL, (pthread_startroutine_t)_ble_server_process, NULL) < 0) {
-				return -1;
+			result = pthread_create(&pid, NULL, (pthread_startroutine_t)_ble_server_process, NULL);
+			if (result != 0) {
+				RMC_LOG(RMC_SERVER_TAG, "server thread create fail[%d]\n", result);
+				result = -1;
+				goto tester_done;
 			}
 			pthread_detach(pid);
 			
@@ -786,14 +824,21 @@ int ble_tester_main(int argc, char *argv[])
 				g_packet_size = atoi(argv[3]);
 				if (g_packet_size > BLE_MAX_MTU - 3) {
 					g_packet_size = BLE_MAX_MTU - 3;
+				} else if (g_packet_size < 1) {
+					g_packet_size = 1;
 				}
 				g_packet_count = atoi(argv[4]);
 				if (g_packet_count <= 1) {
 					g_packet_count = 1;
 				}
+				if (g_scan_time <= 0) {
+					g_scan_time = 1;
+				}
 			} else {
 				RMC_LOG(RMC_TAG, "Param is not enough.\n");
 				RMC_LOG(RMC_TAG, "Usage:   ble_tester set [SCAN_TIME] [PACKET_SIZE] [PACKET_COUNT]\n");
+				result = -1;
+				goto tester_done;
 			}
 
 			double total = (double)(g_packet_count * g_packet_size) / 1024;
@@ -901,7 +946,10 @@ int ble_tester_main(int argc, char *argv[])
 				RMC_LOG(RMC_SERVER_TAG, "Fail to start adv [%d]\n", ret);
 			}
 
-			ble_scan_with_timer(g_scan_time);
+			result = ble_scan_with_timer(g_scan_time);
+			if (result < 0) {
+				goto tester_done;
+			}
 
 		} else if (strncmp(argv[1], "test2", 6) == 0) {
 			ble_prepare_test();
@@ -913,7 +961,10 @@ int ble_tester_main(int argc, char *argv[])
 				RMC_LOG(RMC_SERVER_TAG, "Fail to start adv [%d]\n", ret);
 			}
 
-			ble_scan_with_timer(g_scan_time);
+			result = ble_scan_with_timer(g_scan_time);
+			if (result < 0) {
+				goto tester_done;
+			}
 
 		} else if (strncmp(argv[1], "test3", 6) == 0) {
 			ble_prepare_test();
@@ -925,18 +976,27 @@ int ble_tester_main(int argc, char *argv[])
 				RMC_LOG(RMC_SERVER_TAG, "Fail to start adv [%d]\n", ret);
 			}
 
-			ble_scan_with_timer(g_scan_time);
+			result = ble_scan_with_timer(g_scan_time);
+			if (result < 0) {
+				goto tester_done;
+			}
 
 		} else if (strncmp(argv[1], "test4", 6) == 0) {
 			ble_prepare_test();
 
-			ble_scan_with_timer(g_scan_time);
+			result = ble_scan_with_timer(g_scan_time);
+			if (result < 0) {
+				goto tester_done;
+			}
 			
 			ble_write_test(BLE_WRITE_NORESP);
 		} else if (strncmp(argv[1], "test5", 6) == 0) {
 			ble_prepare_test();
 
-			ble_scan_with_timer(g_scan_time);
+			result = ble_scan_with_timer(g_scan_time);
+			if (result < 0) {
+				goto tester_done;
+			}
 			
 			ble_write_test(BLE_WRITE_RESP);
 		} else if (strncmp(argv[1], "test6", 6) == 0) {
@@ -1028,13 +1088,16 @@ int ble_tester_main(int argc, char *argv[])
 			}
 		} else {
 			RMC_LOG(RMC_TAG, "Fail to run command [ %s ]\n", argv[1]);
+			result = -1;
 		}
-	}
 
 tester_done:
-	ioctl(frt_fd, TCIOC_STOP, 0);
-	close(frt_fd);
+	if (frt_fd >= 0) {
+		ioctl(frt_fd, TCIOC_STOP, 0);
+		close(frt_fd);
+		frt_fd = -1;
+	}
 
 	RMC_LOG(RMC_TAG, "done\n");
-	return 0;
+	return result;
 }
