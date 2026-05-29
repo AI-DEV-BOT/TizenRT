@@ -279,16 +279,17 @@ static void _run_procedure(void)
 		}
 	}
 
-	struct ls_msg msg = {LWNL_DEV_BLE, num_ble_events};
+	struct ls_msg msg[2] = {
+		{LWNL_DEV_BLE, num_ble_events},
+		{LWNL_DEV_WIFI, num_wifi_events}
+	};
 
-	res = pthread_create(&evt_pid[0], NULL, _generate_event, (void *)&msg);
+	res = pthread_create(&evt_pid[0], NULL, _generate_event, (void *)&msg[0]);
 	if (res != 0) {
 		printf("ble event generate fail %d\n", res);
 	}
 
-	msg.type = LWNL_DEV_WIFI;
-	msg.num_events = num_wifi_events;
-	res = pthread_create(&evt_pid[1], NULL, _generate_event, (void *)&msg);
+	res = pthread_create(&evt_pid[1], NULL, _generate_event, (void *)&msg[1]);
 	if (res != 0) {
 		printf("wifi event generate fail %d\n", res);
 	}
@@ -341,6 +342,10 @@ int lwnl_sample_main(int argc, char *argv[])
 			return -1;
 		}
 		num_threads = atoi(argv[2]);
+		if (num_threads <= 0) {
+			print_usage();
+			return -1;
+		}
 		pid = (pthread_t *)malloc(sizeof(pthread_t) * num_threads);
 		if (!pid) {
 			printf("allocate thread pid array fail\n");
@@ -348,9 +353,14 @@ int lwnl_sample_main(int argc, char *argv[])
 		}
 		printf("Run %d listener threads\n", num_threads);
 		for (int i = 0; i < num_threads; i++) {
-			pthread_create((pid + i), NULL, func, (void *)&i);
+			int ret = pthread_create((pid + i), NULL, func, NULL);
+			if (ret != 0) {
+				printf("listener pthread create fail %d\n", ret);
+				continue;
+			}
 			pthread_detach(*(pid + i));
 		}
+		free(pid);
 	} else if (argc == 2 && strncmp(argv[1], "event", strlen("event") + 1) == 0) {
 		pthread_t eid;
 		pthread_create(&eid, NULL, _generate_random_event, NULL);
