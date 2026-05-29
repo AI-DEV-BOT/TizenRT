@@ -18,6 +18,7 @@
 #include <tinyara/config.h>
 #include <stdio.h>
 #include <errno.h>
+#include <string.h>
 #include <sys/socket.h>
 #include <wifi_manager/wifi_manager.h>
 #include "connect_test.h"
@@ -137,6 +138,7 @@ void wm_cb_scan_done(wifi_manager_cb_msg_s msg, void *arg)
 
 static int broadcast_receive_init(int *sock)
 {
+	*sock = -1;
 	if ((*sock = socket(AF_INET, SOCK_DGRAM, 0)) < 0) {
 		CT_LOGE(TAG, "Socket creation failed, error description-value is : %s-%d", strerror(errno), errno);
 		return -1;
@@ -145,6 +147,8 @@ static int broadcast_receive_init(int *sock)
 	int broadcast = 1;
 	if (setsockopt(*sock, SOL_SOCKET, SO_BROADCAST, &broadcast, sizeof(broadcast)) < 0) {
 	    CT_LOGE(TAG, "Error in setting Broadcast option, error description-value is : %s-%d", strerror(errno), errno);
+		close(*sock);
+		*sock = -1;
 		return -1;
 	}
 
@@ -165,6 +169,8 @@ static int broadcast_receive_init(int *sock)
 
 	if (bind(*sock, (struct sockaddr *)&recv_addr, sizeof(recv_addr)) < 0) {
 		CT_LOGE(TAG, "Error in BINDING , error description-value is : %s-%d", strerror(errno), errno);
+		close(*sock);
+		*sock = -1;
 		return -1;
 	}
 	return 0;
@@ -175,19 +181,31 @@ static int broadcast_receive(int sock, char *msg, int msg_len)
 	int nbytes = 0;
 	unsigned int len = sizeof(struct sockaddr_in);
 	int retry_count = 10;
+	int found = 0;
 	struct sockaddr_in sender_addr;
+	if (msg_len <= 1) {
+		return -1;
+	}
+
 	while (retry_count--) {
-		nbytes = recvfrom(sock, msg, msg_len, 0, (struct sockaddr *)&sender_addr, &len);
+		nbytes = recvfrom(sock, msg, msg_len - 1, 0, (struct sockaddr *)&sender_addr, &len);
 		if (nbytes > 0) {
+			msg[nbytes] = '\0';
 			CT_LOG(TAG, "received message: %s", msg);
 			char *broadcast_mac, *broadcast_ip;
 			broadcast_mac = strtok(msg, " ");
 			broadcast_ip = strtok(NULL, " ");
+			if (broadcast_mac == NULL || broadcast_ip == NULL) {
+				CT_LOGE(TAG, "Invalid broadcast message");
+				continue;
+			}
 			CT_LOG(TAG, "The stored mac of peer is %s", g_recv_mac_buf_client);
-			if (!strncmp(g_recv_mac_buf_client, broadcast_mac, strlen(g_recv_mac_buf_client))) {			
-				strncpy(g_tcp_server_address, broadcast_ip, strlen(broadcast_ip) + 1);
+			if (!strncmp(g_recv_mac_buf_client, broadcast_mac, strlen(g_recv_mac_buf_client))) {
+				strncpy(g_tcp_server_address, broadcast_ip, sizeof(g_tcp_server_address) - 1);
+				g_tcp_server_address[sizeof(g_tcp_server_address) - 1] = '\0';
 				CT_LOG(TAG, "The mac of peer is %s and ip of peer is %s", broadcast_mac, broadcast_ip);
 				CT_LOG(TAG, "server ip %s", g_tcp_server_address);
+				found = 1;
 				break;
 			} else {
 				continue;
@@ -206,7 +224,7 @@ static int broadcast_receive(int sock, char *msg, int msg_len)
 			}
 		}
 	}
-	return 0;
+	return found ? 0 : -1;
 }
 
 static int connect_test_run_client()
@@ -279,7 +297,8 @@ static int connect_test_run_client()
 		return -1;
 	}
 
-	int broadcast_sock, ret_val;	
+	int broadcast_sock = -1;
+	int ret_val;
 retry_broadcast_recv:
 	ret_val = broadcast_receive_init(&broadcast_sock);
 	if (0 == ret_val) {
@@ -326,22 +345,28 @@ retry_broadcast_recv:
 				else {
 					CT_LOG(TAG, "Data transfer success");
 					break;
-				}				
+				}
 			}
+			close(broadcast_sock);
+			broadcast_sock = -1;
 		}
 		else if (-2 == ret_val) {
 			CT_LOG(TAG, "connection_got_broken");
 			close(broadcast_sock);
+			broadcast_sock = -1;
 			CT_TEST_WAIT(conn, g_ct_queue);
 			CT_LOG(TAG, "connection_resumed");
 			goto retry_broadcast_recv;
 		} else {
 			close(broadcast_sock);
+			broadcast_sock = -1;
 			CT_LOGE(TAG, "ip address cannot be received");
-		}		
+		}
 	}
 	else {
-		close(broadcast_sock);
+		if (broadcast_sock >= 0) {
+			close(broadcast_sock);
+		}
 		CT_LOGE(TAG, "ip address cannot be received");
 	}
 
