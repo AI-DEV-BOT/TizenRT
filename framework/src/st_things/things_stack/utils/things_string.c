@@ -86,6 +86,8 @@ int things_string_compare(const char *src, const char *dst)
 
 int things_string_duplicate(const char *src, char **dst)
 {
+	RET_VAL_IF_PARAM_IS_NULL(TAG, dst, 0);
+
 	if (NULL == src) {
 		return 0;
 	} else {
@@ -104,21 +106,42 @@ int things_string_duplicate(const char *src, char **dst)
 
 char *things_strcat(char *dest, size_t destSize, const char *src)
 {
+	size_t dest_len = 0;
+	size_t src_len;
+
 	if (dest == NULL || src == NULL || destSize == 0) {
-		THINGS_LOG_E(TAG, "dest(0x%X) or src(0x%X) or dest_size=%d is NULL.", dest, src, destSize);
+		THINGS_LOG_E(TAG, "dest(%p) or src(%p) or dest_size=%u is NULL.",
+					 (void *)dest, (void *)src, (unsigned int)destSize);
 		return NULL;
 	}
 
-	if (strlen(src) >= (destSize - strlen(dest))) {
-		THINGS_LOG_E(TAG, "Source Size(%d) is over than Dest-FreeSize(%d).", strlen(src), destSize - strlen(dest) - 1);
+	while (dest_len < destSize && dest[dest_len] != '\0') {
+		dest_len++;
+	}
+
+	if (dest_len == destSize) {
+		THINGS_LOG_E(TAG, "Destination string is not terminated within dest_size=%u.", (unsigned int)destSize);
 		return NULL;
 	}
 
-	return strncat(dest, src, strlen(src));
+	src_len = strlen(src);
+	if (src_len >= (destSize - dest_len)) {
+		THINGS_LOG_E(TAG, "Source Size(%u) is over than Dest-FreeSize(%u).",
+					 (unsigned int)src_len, (unsigned int)(destSize - dest_len - 1));
+		return NULL;
+	}
+
+	memcpy(dest + dest_len, src, src_len + 1);
+	return dest;
 }
 
 char *things_strncpy(char *destination, const char *source, size_t num)
 {
+	if (NULL == destination) {
+		THINGS_LOG_E(TAG, "Destination String is NULL");
+		return NULL;
+	}
+
 	if (NULL == source) {
 		THINGS_LOG_E(TAG, "Input String is NULL");
 		return NULL;
