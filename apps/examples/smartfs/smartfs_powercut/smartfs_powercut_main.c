@@ -96,6 +96,7 @@ int TEST_SMALL_BUFSIZE;
 
 /* No. of times file is written */
 #define TEST_WRITECOUNT         10
+#define TEST_FILE_MODE          0666
 
 /* File does not exist, verification & recovery not needed, we can rollback to backup file */
 #define FILE_CHUNK_NO_INDEX     -1
@@ -236,7 +237,7 @@ static int create_file(char *path, ssize_t bufsize, file_type_t type)
 	int fd;
 	int ret;
 
-	fd = open(path, O_CREAT | O_WROK);
+	fd = open(path, O_CREAT | O_WROK | O_TRUNC, TEST_FILE_MODE);
 	if (fd < 0) {
 		printf("create_file %s error errno : %d\n", path, errno);
 		return ERROR;
@@ -338,7 +339,7 @@ static int init_main_file(char *path, ssize_t bufsize, file_type_t type)
 static int create_sample_text_file(void)
 {
 	int ret;
-	int fd_sample;
+	int fd_sample = -1;
 	struct stat st;
 
 	/* Check if the sample text file already exists */
@@ -355,7 +356,7 @@ static int create_sample_text_file(void)
 		}
 	}	
 
-	fd_sample = open(SAMPLE_TXT_FILE, O_CREAT | O_WROK);
+	fd_sample = open(SAMPLE_TXT_FILE, O_CREAT | O_WROK | O_TRUNC, TEST_FILE_MODE);
 	if (fd_sample < 0) {
 		printf("Unable to create sample file: %s, errno: %d\n", SAMPLE_TXT_FILE, errno);
 		ret = ERROR;
@@ -376,7 +377,9 @@ static int create_sample_text_file(void)
 
 	ret = OK;
 error_with_fd_sample:
-	close(fd_sample);
+	if (fd_sample >= 0) {
+		close(fd_sample);
+	}
 	return ret;
 }
 
@@ -587,6 +590,10 @@ int init_test_file(void)
 
 	/* Small test files use buffer size same as stat.st_blksize */
 	TEST_SMALL_BUFSIZE = st.st_blksize;
+	if (TEST_SMALL_BUFSIZE <= (int)sizeof(g_buf.crc) || TEST_SMALL_BUFSIZE > TEST_LARGE_BUFSIZE) {
+		printf("Unsupported block size: %d\n", TEST_SMALL_BUFSIZE);
+		return ERROR;
+	}
 
 	/* Create the sample text file for testing */
 	ret = create_sample_text_file();
