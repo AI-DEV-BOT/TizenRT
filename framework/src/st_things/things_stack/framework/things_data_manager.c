@@ -1134,6 +1134,7 @@ static int parse_configuration_json(cJSON *configuration)
 #endif
 
 	memset(g_svrdb_file_path, 0, (size_t)MAX_FILE_PATH_LENGTH + 1);
+	memset(g_things_cloud_file_path, 0, (size_t)MAX_FILE_PATH_LENGTH + 1);
 #ifndef CONFIG_ST_THINGS_HW_CERT_KEY
 	memset(g_certificate_file_path, 0, (size_t)MAX_FILE_PATH_LENGTH + 1);
 	memset(g_private_key_file_path, 0, (size_t)MAX_FILE_PATH_LENGTH + 1);
@@ -1144,7 +1145,7 @@ static int parse_configuration_json(cJSON *configuration)
 			THINGS_LOG_V(TAG, "svrdb file path length exceeded");
 			goto JSON_ERROR;
 		}
-		memcpy(g_svrdb_file_path, svrdb->valuestring, strlen(svrdb->valuestring));
+		memcpy(g_svrdb_file_path, svrdb->valuestring, strlen(svrdb->valuestring) + 1);
 	} else {
 		if (strlen(svrdb->valuestring) > (size_t)MAX_FILE_PATH_LENGTH - strlen(PATH_MNT)) {
 			THINGS_LOG_V(TAG, "svrdb file path length exceeded");
@@ -1155,11 +1156,11 @@ static int parse_configuration_json(cJSON *configuration)
 	}
 
 	if (strncmp(provisioning->valuestring, "/", 1) == 0) {
-		if (strlen(provisioning->valuestring) > (size_t)MAX_CLOUD_ADDRESS) {
+		if (strlen(provisioning->valuestring) > (size_t)MAX_FILE_PATH_LENGTH) {
 			THINGS_LOG_V(TAG, "provisioning file path length exceeded");
 			goto JSON_ERROR;
 		}
-		memcpy(g_things_cloud_file_path, provisioning->valuestring, strlen(provisioning->valuestring));
+		memcpy(g_things_cloud_file_path, provisioning->valuestring, strlen(provisioning->valuestring) + 1);
 	} else {
 		if (strlen(provisioning->valuestring) > (size_t)MAX_FILE_PATH_LENGTH - strlen(PATH_MNT)) {
 			THINGS_LOG_V(TAG, "provisioning file path length exceeded");
@@ -1175,7 +1176,7 @@ static int parse_configuration_json(cJSON *configuration)
 			THINGS_LOG_V(TAG, "certificate file path length exceeded");
 			goto JSON_ERROR;
 		}
-		memcpy(g_certificate_file_path, certificate->valuestring, strlen(certificate->valuestring));
+		memcpy(g_certificate_file_path, certificate->valuestring, strlen(certificate->valuestring) + 1);
 	} else {
 		if (strlen(certificate->valuestring) > (size_t)MAX_FILE_PATH_LENGTH - strlen(PATH_ROM)) {
 			THINGS_LOG_V(TAG, "certificate file path length exceeded");
@@ -1191,7 +1192,7 @@ static int parse_configuration_json(cJSON *configuration)
 			THINGS_LOG_V(TAG, "privateKey file path length exceeded");
 			goto JSON_ERROR;
 		}
-		memcpy(g_private_key_file_path, privateKey->valuestring, strlen(privateKey->valuestring));
+		memcpy(g_private_key_file_path, privateKey->valuestring, strlen(privateKey->valuestring) + 1);
 	} else {
 		if (strlen(privateKey->valuestring) > (size_t)MAX_FILE_PATH_LENGTH - strlen(PATH_ROM)) {
 			THINGS_LOG_V(TAG, "privateKey file path length exceeded");
