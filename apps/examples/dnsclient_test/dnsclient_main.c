@@ -133,29 +133,36 @@ int dnsclient_main(int argc, FAR char *argv[])
 #endif
 {
 	struct hostent *shost = NULL;
-	struct sockaddr_in dns_addr;
+	struct sockaddr_in dns_addr = { 0, };
 
 	if (argc < 2) {
 		show_usage(argv[0]);
-		return 0;
+		return -1;
 	}
 
 	if (argc == 3 && argv[2] != NULL) {
 		printf("dnsclient : dns_add_nameserver : %s\n", argv[2]);
 		dns_addr.sin_family = AF_INET;
-		inet_pton(AF_INET, argv[2], (void *)&dns_addr.sin_addr);
-		netlib_setdnsserver((struct sockaddr *)&dns_addr, -1);
+		if (inet_pton(AF_INET, argv[2], (void *)&dns_addr.sin_addr) != 1) {
+			printf("dnsclient : invalid DNS server address\n");
+			return -1;
+		}
+		if (netlib_setdnsserver((struct sockaddr *)&dns_addr, -1) < 0) {
+			printf("dnsclient : failed to set DNS server address\n");
+			return -1;
+		}
 	}
 
 	memset(hostname, 0x00, DNS_NAME_MAXSIZE);
 
-	if (strlen(argv[1]) > DNS_NAME_MAXSIZE) {
+	if (strlen(argv[1]) >= DNS_NAME_MAXSIZE) {
 		printf("dnsclient : length of hostname has to lower than %d\n", DNS_NAME_MAXSIZE);
 		return -1;
 	}
 
-	strncpy(hostname, argv[1], DNS_NAME_MAXSIZE);
-	printf("\nHostname : %s [len %d]\n", hostname, strlen(hostname));
+	strncpy(hostname, argv[1], DNS_NAME_MAXSIZE - 1);
+	hostname[DNS_NAME_MAXSIZE - 1] = '\0';
+	printf("\nHostname : %s [len %u]\n", hostname, (unsigned int)strlen(hostname));
 
 	if ((shost = gethostbyname(hostname)) == NULL || shost->h_addr_list == NULL) {
 		printf("dnsclient : failed to resolve host's IP address, shost %p\n", shost);
