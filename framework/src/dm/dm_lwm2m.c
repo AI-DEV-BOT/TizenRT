@@ -32,6 +32,7 @@
 #include "internals.h"
 #include <pthread.h>
 #include <sched.h>
+#include <string.h>
 #include <sys/types.h>
 
 #include <dm/dm_lwm2m.h>
@@ -76,25 +77,25 @@ int dm_lwm2m_start_client(struct dm_lwm2m_context_s *dm_context)
 		return DM_ERROR_INVALID_PARAMETER;
 	}
 	/* Set server Ip Address*/
-	if (dm_context->server_info.ipAddress != NULL) {
-		client_set_serverAddr(dm_context->server_info.ipAddress, dm_context->server_info.isBootstrap);
-	} else {
+	len = strnlen(dm_context->server_info.ipAddress, IPADDRLEN_MAX);
+	if (len == 0 || len >= IPADDRLEN_MAX) {
 		return DM_ERROR_INVALID_PARAMETER;
 	}
+	client_set_serverAddr(dm_context->server_info.ipAddress, dm_context->server_info.isBootstrap);
 
-	if (dm_context->server_info.port != NULL) {
-		/* Set server Port*/
-		len = strlen(dm_context->server_info.port);
-		for (i = 0; i < len; i++) {
-			if ((dm_context->server_info.port[i] < '0') || (dm_context->server_info.port[i] > '9')) {
-				printf("Invalid port number\n");
-				return DM_ERROR_INVALID_PARAMETER;
-			}
-		}
-		client_set_serverPort(dm_context->server_info.port, dm_context->server_info.isBootstrap);
-	} else {
+	/* Set server Port*/
+	len = strnlen(dm_context->server_info.port, PORTLEN);
+	if (len == 0 || len >= PORTLEN) {
 		return DM_ERROR_INVALID_PARAMETER;
 	}
+	for (i = 0; i < len; i++) {
+		if ((dm_context->server_info.port[i] < '0') || (dm_context->server_info.port[i] > '9')) {
+			printf("Invalid port number\n");
+			return DM_ERROR_INVALID_PARAMETER;
+		}
+	}
+	client_set_serverPort(dm_context->server_info.port, dm_context->server_info.isBootstrap);
+
 	/* Set client lifetime*/
 	if (dm_context->server_info.isBootstrap != true) {
 		if (dm_context->client_info.lifetime <= 0) {
@@ -164,7 +165,7 @@ int dm_lwm2m_get_server_address(char *server_ipAddr)
 		fprintf(stderr, "%s: No data\n", __FUNCTION__);
 		return DM_ERROR_NO_DATA;
 	}
-	strncpy(server_ipAddr, g_dm_context.server_info.ipAddress, strlen(g_dm_context.server_info.ipAddress));
+	strlcpy(server_ipAddr, g_dm_context.server_info.ipAddress, IPADDRLEN_MAX);
 	return DM_ERROR_NONE;
 }
 
@@ -191,7 +192,7 @@ int dm_lwm2m_get_server_port(char *server_port)
 		return DM_ERROR_NO_DATA;
 	}
 
-	strncpy(server_port, g_dm_context.server_info.port, strlen(g_dm_context.server_info.port));
+	strlcpy(server_port, g_dm_context.server_info.port, PORTLEN);
 	return DM_ERROR_NONE;
 }
 
