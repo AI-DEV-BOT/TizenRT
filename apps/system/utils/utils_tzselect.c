@@ -22,6 +22,7 @@
 #include <string.h>
 #include <dirent.h>
 #include <errno.h>
+#include <limits.h>
 #include <time.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -40,14 +41,49 @@
 
 #define MAX_FOLDER_SIZE      50
 #define MAX_FILE_SIZE        50
-#define MAX_FOLDER_NAME_LEN  10
-#define MAX_FILE_NAEM_LEN    10
-#define MAX_PATH_LEN         50
+#define MAX_TZ_NAME_LEN      (NAME_MAX + 1)
+#define MAX_PATH_LEN         PATH_MAX
 
 #define TZ_SELECT_MULTIPLE_TIMES 1
 
-static char file_name[MAX_FILE_SIZE][MAX_FILE_NAEM_LEN];
-static char folder_name[MAX_FOLDER_SIZE][MAX_FOLDER_NAME_LEN];
+static char file_name[MAX_FILE_SIZE][MAX_TZ_NAME_LEN];
+static char folder_name[MAX_FOLDER_SIZE][MAX_TZ_NAME_LEN];
+
+static bool copy_tz_entry(char entry_list[][MAX_TZ_NAME_LEN], int *entry_size, int max_size,
+						  const char *name, const char *entry_type)
+{
+	if (*entry_size >= max_size) {
+		printf("Too many timezone %s entries.\n", entry_type);
+		return false;
+	}
+
+	if (strlcpy(entry_list[*entry_size], name, MAX_TZ_NAME_LEN) >= MAX_TZ_NAME_LEN) {
+		printf("Timezone %s name is too long: %s\n", entry_type, name);
+		return false;
+	}
+
+	(*entry_size)++;
+	return true;
+}
+
+static bool append_tz_path(char *dirpath, const char *name)
+{
+	size_t len = strlen(dirpath);
+	int written;
+
+	if (len >= MAX_PATH_LEN) {
+		printf("Timezone path is too long: %s\n", dirpath);
+		return false;
+	}
+
+	written = snprintf(dirpath + len, MAX_PATH_LEN - len, "/%s", name);
+	if (written < 0 || (size_t)written >= MAX_PATH_LEN - len) {
+		printf("Timezone path is too long: %s/%s\n", dirpath, name);
+		return false;
+	}
+
+	return true;
+}
 
 bool search_tz(char *dirpath)
 {
@@ -57,6 +93,7 @@ bool search_tz(char *dirpath)
 	int num = 0;
 	int file_size = 0;
 	int folder_size = 0;
+	bool ret = true;
 
 	dirp = opendir(dirpath);
 	if (!dirp) {
@@ -64,10 +101,21 @@ bool search_tz(char *dirpath)
 		return false;
 	}
 	while ((entryp = readdir(dirp)) != NULL) {
+		if (strcmp(entryp->d_name, ".") == 0 ||
+			strcmp(entryp->d_name, "..") == 0) {
+			continue;
+		}
+
 		if (!DIRENT_ISDIRECTORY(entryp->d_type)) {
-			strncpy(file_name[file_size++], entryp->d_name, MAX_FILE_NAEM_LEN);
+			if (!copy_tz_entry(file_name, &file_size, MAX_FILE_SIZE, entryp->d_name, "file")) {
+				ret = false;
+				goto done;
+			}
 		} else {
-			strncpy(folder_name[folder_size++], entryp->d_name, MAX_FOLDER_NAME_LEN);
+			if (!copy_tz_entry(folder_name, &folder_size, MAX_FOLDER_SIZE, entryp->d_name, "folder")) {
+				ret = false;
+				goto done;
+			}
 		}
 	}
 
@@ -101,26 +149,32 @@ bool search_tz(char *dirpath)
 	}
 	printf("\n");
 
-	strncat(dirpath, "/", MAX_PATH_LEN);
 	if (1 <= num && num <= folder_size) {
-		strncat(dirpath, folder_name[num - 1], MAX_PATH_LEN);
-		search_tz(dirpath);
+		if (!append_tz_path(dirpath, folder_name[num - 1])) {
+			ret = false;
+			goto done;
+		}
+		ret = search_tz(dirpath);
 	} else if (folder_size < num && num <= folder_size + file_size) {
-		strncat(dirpath, file_name[num - folder_size - 1], MAX_PATH_LEN);
+		ret = append_tz_path(dirpath, file_name[num - folder_size - 1]);
 	} else {
 		printf("Out of index range.");
-		return false;
+		ret = false;
 	}
 
+done:
 	closedir(dirp);
-	return true;
+	return ret;
 }
 
 int utils_tzselect(int argc, char **args)
 {	
 	char path[MAX_PATH_LEN];
 	bool ret;
-	strncpy(path, TZDIR, MAX_PATH_LEN);
+	if (strlcpy(path, TZDIR, sizeof(path)) >= sizeof(path)) {
+		printf("Timezone root path is too long: %s\n", TZDIR);
+		return 0;
+	}
 	ret = search_tz(path);
 	if (ret) {
 		setenv("TZ", path, TZ_SELECT_MULTIPLE_TIMES);
