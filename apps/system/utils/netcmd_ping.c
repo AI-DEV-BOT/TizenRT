@@ -72,8 +72,10 @@
 #ifdef CONFIG_NET_IPv6
 #define ICMP6_HDR_SIZE sizeof(struct ip6_hdr) + sizeof(struct icmp6_echo_hdr)
 #define PING_SIZE(proto) (((proto) == IPPROTO_ICMPV6) ? ICMP6_HDR_SIZE : ICMP_HDR_SIZE)
+#define PING_MAX_DATALEN ((int)(UINT16_MAX - sizeof(struct icmp6_echo_hdr)))
 #else
 #define PING_SIZE(proto) (ICMP_HDR_SIZE + 32)
+#define PING_MAX_DATALEN ((int)(UINT16_MAX - sizeof(struct icmp_echo_hdr)))
 #endif
 
 #ifndef CONFIG_NET_PING_CMD_ICOUNT
@@ -116,6 +118,11 @@ static int ping_options(int argc, char **argv, int *count, int *size, char **sta
 
 		case 's':
 			tmp = atoi(optarg);
+			if (tmp < 0 || tmp > PING_MAX_DATALEN) {
+				NETCMD_LOG(NTAG, fmtargrange, argv[0]);
+				badarg = true;
+				break;
+			}
 			*size = tmp;
 			break;
 
@@ -551,4 +558,3 @@ int cmd_ping(int argc, char **argv)
 	set_icmp_config func = _set_icmp4_config;
 	return _ping_start(argc, argv, func);
 }
-
