@@ -120,6 +120,7 @@ int rbs_seek(rbstream_p rbsp, ssize_t offset, int whence)
 	switch (whence) {
 	case SEEK_SET:
 		// checking underflow
+		RETURN_VAL_IF_FAIL((offset >= 0), ERROR);
 		RETURN_VAL_IF_FAIL(((size_t) offset >= rbsp->rd_size), ERROR);
 
 		if ((size_t) offset > rbsp->wr_size) {
