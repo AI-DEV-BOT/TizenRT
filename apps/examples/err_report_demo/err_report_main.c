@@ -22,6 +22,10 @@
 #include <tinyara/config.h>
 #include <stdio.h>
 #include <errno.h>
+#include <sched.h>
+#include <semaphore.h>
+#include <string.h>
+#include <unistd.h>
 #include <error_report/error_report.h>
 #include <wifi_manager/wifi_manager.h>
 #include <sys/socket.h>
@@ -290,11 +294,11 @@ static void error_report_test(const char *endpoint)
 	ERR_REPORT_LOG_END;
 }
 
-void error_report_process(int argc, char *argv[])
+static int error_report_process(int argc, char *argv[])
 {
 	if (argc < 3) {
 		printf("%s", ERR_REPORT_USAGE);
-		return;
+		return -1;
 	}
 	if (strcmp(argv[2], "test") == 0) {
 		if (argc < 4) {
@@ -308,7 +312,7 @@ void error_report_process(int argc, char *argv[])
 		} else {
 			error_report_records(argv[3]);
 		}
-	} else if (strcmp(argv[2], "report_print")) {
+	} else if (strcmp(argv[2], "report_print") == 0) {
 		int nbytes_read;
 		char readbuf[ERR_REPORT_BUFLEN];
 		nbytes_read = error_report_data_read(readbuf);
@@ -328,7 +332,10 @@ void error_report_process(int argc, char *argv[])
 		}
 	} else {
 		printf("%s", ERR_REPORT_USAGE);
+		return -1;
 	}
+
+	return 0;
 }
 
 #ifdef CONFIG_BUILD_KERNEL
@@ -337,12 +344,22 @@ int main(int argc, FAR char *argv[])
 int error_report_main(int argc, char *argv[])
 #endif
 {
+	int pid;
+
 	printf("Network Error Report test!!\n");
-	sem_init(&g_err_sem, 0, 0);
+	if (sem_init(&g_err_sem, 0, 0) != 0) {
+		printf("sem_init failed\n");
+		return -1;
+	}
 	g_err_nscenarios = 0;
 	g_err_nsuccess = 0;
 
-	task_create("Network Error Reporting", 100, 1024 * 10, (main_t) error_report_process, argv);
+	pid = task_create("Network Error Reporting", 100, 1024 * 10, error_report_process, argv);
+	if (pid < 0) {
+		printf("Failed to create error report task\n");
+		sem_destroy(&g_err_sem);
+		return -1;
+	}
 
 	return 0;
 }
