@@ -571,6 +571,7 @@ static bool handle_get_req_on_collection_batch(things_resource_s *collection_rsr
 			break;
 		}
 
+		query[0] = '\0';
 		strncat(query, prefix, strlen(prefix));
 		strncat(query, if_type, strlen(if_type));
 
@@ -925,6 +926,7 @@ static bool handle_post_req_on_collection_batch(things_resource_s *collection_rs
 			break;
 		}
 
+		query[0] = '\0';
 		strncat(query, prefix, strlen(prefix));
 		strncat(query, if_type, strlen(if_type));
 
