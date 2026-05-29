@@ -258,7 +258,9 @@ void *_dhcpd_join_handler(void *arg)
 			dhcp_node_s node;
 			memcpy(&node.ipaddr, &msg[1], 4);
 			memcpy(&node.macaddr, &msg[5], 6);
-			data->fn(DHCP_ACK_EVT, &node);
+			if (data->fn != NULL) {
+				data->fn(DHCP_ACK_EVT, &node);
+			}
 		}
 	}
 
@@ -283,8 +285,13 @@ int dhcp_server_status(char *intf)
 {
 	int ret = ERROR;
 	struct req_lwip_data req;
+	int sockfd;
 
-	int sockfd = socket(AF_INET, SOCK_DGRAM, 0);
+	if (intf == NULL) {
+		return ret;
+	}
+
+	sockfd = socket(AF_INET, SOCK_DGRAM, 0);
 	if (sockfd < 0) {
 		printf("dhcps socket() failed with errno: %d\n", errno);
 		return ret;
@@ -315,7 +322,14 @@ int dhcp_server_start(char *intf, dhcp_sta_joined_cb dhcp_join_cb)
 	pthread_attr_t attr;
 	struct sched_param sparam;
 	int ret = ERROR;
-	dhcp_join_data_s *data = (dhcp_join_data_s *)malloc(sizeof(dhcp_join_data_s));
+	dhcp_join_data_s *data;
+
+	if (intf == NULL) {
+		printf("dhcps invalid interface\n");
+		return ERROR;
+	}
+
+	data = (dhcp_join_data_s *)malloc(sizeof(dhcp_join_data_s));
 	if (!data) {
 		printf("dhcps Failed to alloc mem for data\n");
 		return ERROR;
@@ -362,8 +376,13 @@ int dhcp_server_stop(char *intf)
 	int ret = ERROR;
 	struct req_lwip_data req;
 	mqd_t md = (mqd_t)-1;
+	int sockfd;
 
-	int sockfd = socket(AF_INET, SOCK_DGRAM, 0);
+	if (intf == NULL) {
+		return ret;
+	}
+
+	sockfd = socket(AF_INET, SOCK_DGRAM, 0);
 	if (sockfd < 0) {
 		printf("dhcps socket() failed with errno: %d\n", errno);
 		return ret;
