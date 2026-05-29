@@ -17,6 +17,7 @@
  ****************************************************************************/
 
 #include <stdio.h>
+#include <string.h>
 #include <apps/shell/tash.h>
 
 static void show_usage(FAR const char *program)
@@ -63,7 +64,7 @@ int sensorbd_main(int argc, FAR char *argv[])
 		} else if (strcmp(argv[1], "tcs34725") == 0) {
 			tcs34725_main(argc, argv);
 		} else if (strcmp(argv[1], "mpu9250") == 0) {
-			mpu9250_main(argc, argv);
+			ret = mpu9250_main(argc, argv);
 		} else if (strcmp(argv[1], "k6ds3") == 0) {
 			k6ds3_main(argc, argv);
 		} else if (strcmp(argv[1], "lis3lv02qd") == 0) {
@@ -72,11 +73,13 @@ int sensorbd_main(int argc, FAR char *argv[])
 			adctest_main(argc, argv);
 		} else {
 			show_usage(argv[0]);
+			ret = -1;
 		}
 		break;
 
 	default:
 		show_usage(argv[0]);
+		ret = -1;
 		break;
 	}
 
