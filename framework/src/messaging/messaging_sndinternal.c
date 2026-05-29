@@ -73,6 +73,8 @@ static int messaging_set_async_callback(const char *port_name, msg_recv_buf_t *r
 	data = (msg_recv_info_t *)MSG_ALLOC(sizeof(msg_recv_info_t));
 	if (data == NULL) {
 		msgdbg("[Messaging] send fail : out of memory for recv info.\n");
+		mq_close(mqdes);
+		mq_unlink(reply_portname);
 		MSG_FREE(reply_portname);
 		return ERROR;
 	}
@@ -81,12 +83,15 @@ static int messaging_set_async_callback(const char *port_name, msg_recv_buf_t *r
 	data->user_cb = param->cb_func;
 	data->cb_data = param->cb_data;
 	strncpy(data->port_name, reply_portname, strlen(reply_portname) + 1);
-	MSG_FREE(reply_portname);
 
 	ret = messaging_set_notification(SIGMSG_MESSAGING, data);
 	if (ret != OK) {
+		mq_close(mqdes);
+		mq_unlink(reply_portname);
+		MSG_FREE(reply_portname);
 		return ERROR;
 	}
+	MSG_FREE(reply_portname);
 	return OK;
 }
 /****************************************************************************
