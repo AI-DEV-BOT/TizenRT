@@ -78,6 +78,10 @@
 #define nCH		2
 #define nSAMPLES	10240*10
 
+#define SAMPLE_BUFFER_COUNT 256
+#define SAMPLE_BUFFER_MASK (SAMPLE_BUFFER_COUNT - 1)
+#define SAMPLE_BUFFER_SIZE (SAMPLE_BUFFER_COUNT * nCH * BPSMPL)
+
 #define BUFFSIZE (nSAMPLES * nCH * BPSMPL)
 /****************************************************************************
  * Private Type Declarations
@@ -134,10 +138,11 @@ int wave_gen_main(int argc, char *argv[])
 	short int sample[2];
 	void *buff;
 	int errcode;
+	int write_size;
 
 	printf("HELLO!!! WAVE_GEN\n");
 
-	fd = open("/mnt/1.wav", O_RDWR | O_CREAT | O_TRUNC);
+	fd = open("/mnt/1.wav", O_RDWR | O_CREAT | O_TRUNC, 0666);
 	if (fd < 0) {
 		errcode = errno;
 		printf("failed to open file, %d \n", errcode);
@@ -149,7 +154,7 @@ int wave_gen_main(int argc, char *argv[])
 		errcode = errno;
 		printf("Header write failed: %d\n", errcode);
 		close(fd);
-		return errno;
+		return errcode;
 	} else if (nwritten != sizeof(my_wav)) {
 		printf("Header partial write: %d\n", nwritten);
 		close(fd);
@@ -158,32 +163,34 @@ int wave_gen_main(int argc, char *argv[])
 
 	printf("Header is written \n");
 
-	buff = malloc(1024);
+	buff = malloc(SAMPLE_BUFFER_SIZE);
 	if (!buff) {
 		printf("Alloc failed!!! \n");
+		close(fd);
 		return -ENOMEM;
 	}
 
 	for (i = 0; i < nSAMPLES; i++) {
 		sample[0] = (0x8000 - lut_sin[(i & 0x3F) << 4]) / 2;
 		sample[1] = -(0x8000 - lut_sin[(i & 0x3F) << 4]) / 2;
-		((unsigned int *)buff)[i & 0xFF] = *(unsigned int *)sample;
-		if ((i & 0xff) == 0xff) {
-			nwritten = write(fd, buff, (i & 0xFF) * 4);
+		((unsigned int *)buff)[i & SAMPLE_BUFFER_MASK] = *(unsigned int *)sample;
+		if ((i & SAMPLE_BUFFER_MASK) == SAMPLE_BUFFER_MASK) {
+			nwritten = write(fd, buff, SAMPLE_BUFFER_SIZE);
 			if (nwritten < 0) {
 				goto err1;
-			} else if (nwritten != (i & 0xFF) * 4) {
+			} else if (nwritten != SAMPLE_BUFFER_SIZE) {
 				goto err2;
 			}
 
 		}
 	}
 
-	if ((i & 0xff) != 0) {
-		nwritten = write(fd, buff, (i & 0xFF) * 4);
+	if ((i & SAMPLE_BUFFER_MASK) != 0) {
+		write_size = (i & SAMPLE_BUFFER_MASK) * nCH * BPSMPL;
+		nwritten = write(fd, buff, write_size);
 		if (nwritten < 0) {
 			goto err1;
-		} else if (nwritten != (i & 0xFF) * 4) {
+		} else if (nwritten != write_size) {
 			goto err2;
 		}
 
@@ -196,13 +203,13 @@ int wave_gen_main(int argc, char *argv[])
 
 err1:
 	errcode = errno;
-	printf("Sample %d write failed: %d\n", errcode, i);
+	printf("Sample %d write failed: %d\n", i, errcode);
 	close(fd);
 	free(buff);
 	return errcode;
 
 err2:
-	printf("Sample %d partial write: %d\n", nwritten, i);
+	printf("Sample %d partial write: %d\n", i, nwritten);
 	close(fd);
 	free(buff);
 	return 0;
