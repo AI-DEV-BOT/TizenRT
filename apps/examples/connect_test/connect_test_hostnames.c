@@ -18,6 +18,8 @@
 #include <tinyara/config.h>
 #include <stdio.h>
 #include <errno.h>
+#include <string.h>
+#include <arpa/inet.h>
 #include <wifi_manager/wifi_manager.h>
 #include <netdb.h>
 #include "connect_test.h"
@@ -51,12 +53,16 @@ static int _wm_save_hostname(struct ct_options *hostname_info)
 	char buf[HOSTNAME_BUFSIZE];
 	int ret = -1;
 	char *file_name = NULL;
-	if (hostname_info == NULL) {
-		CT_LOGE(TAG, "AP Info is NULL");
+	if (hostname_info == NULL || hostname_info->hostname == NULL || hostname_info->path == NULL) {
+		CT_LOGE(TAG, "Hostname info is invalid");
 		return -1;
 	}
 
-	snprintf(buf, HOSTNAME_BUFSIZE, "%s\n", hostname_info->hostname);
+	ret = snprintf(buf, HOSTNAME_BUFSIZE, "%s\n", hostname_info->hostname);
+	if (ret < 0 || ret >= HOSTNAME_BUFSIZE) {
+		CT_LOGE(TAG, "hostname is too long");
+		return -1;
+	}
 	file_name = hostname_info->path;
 
 	ret = _wm_store_file(buf, HOSTNAME_BUFSIZE, file_name);
@@ -71,6 +77,11 @@ void connect_test_add_hostname(void *arg)
 {
 	struct ct_options *hostname_info = (struct ct_options *)arg;
 	int ret = -1;
+	if (hostname_info == NULL || hostname_info->hostname == NULL) {
+		CT_LOGE(TAG, "Hostname not present");
+		return;
+	}
+
 	CT_LOG(TAG, "Hostname[%s]", hostname_info->hostname);
 	ret = _wm_save_hostname(hostname_info);
 	if (ret < 0) {
@@ -98,15 +109,14 @@ static void hostname_to_ip4(char *hostname)
 
 static void default_dns_service(void) {
 	CT_LOG(TAG, "Running default DNS service");
-	char hostname[30]; 
 	char hostnames[3][20] = {"www.google.com", "www.samsung.com", "www.facebook.com"};
 	for (int hname = 0; hname < 3; hname++) {
-		strcpy(hostname, hostnames[hname]);
-		hostname_to_ip4(hostname);
+		hostname_to_ip4(hostnames[hname]);
 	}
 }
 
 void dns_service(char *hostname_file) {
+	char *newline = NULL;
 	if (!hostname_file) {
 		default_dns_service();
 	} else {
@@ -118,11 +128,16 @@ void dns_service(char *hostname_file) {
 		} else {
 			char hostname[30]; 
 			while (fgets(hostname, sizeof(hostname), file)) {
-				hostname[strlen(hostname) - 1] = '\0';
+				newline = strchr(hostname, '\n');
+				if (newline != NULL) {
+					*newline = '\0';
+				}
+				if (hostname[0] == '\0') {
+					continue;
+				}
 				hostname_to_ip4(hostname); 
 			}
 			fclose(file);
 		}
 	}
-	return 0;
 }
